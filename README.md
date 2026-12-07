@@ -51,3 +51,8 @@ See [docs/supabase-setup.md](docs/supabase-setup.md) and copy `.env.example` to 
 ## Live data connection
 
 Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the hosting environment. Apply the SQL migration in `supabase/migrations/` to a dedicated Education ERP Supabase project, then create Auth users and corresponding `profiles` and `branch_memberships` records. Never place a service-role key in browser environment variables. The live student workspace uses the authenticated session and database RLS; other modules remain staged until their complete create/update workflows are implemented.
+
+
+## Secure user invitations
+
+The repository includes the director-only Edge Function at `supabase/functions/invite-user/index.ts`. Deploy it to the dedicated Education ERP Supabase project and configure the function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `APP_ORIGIN`. The service-role key must remain a server-side function secret and must never be added to Vite/browser environment variables. The function validates the caller's Supabase access token, requires an active Director profile, sends an Auth invitation, and creates the profile and branch membership. The function source is committed but has not been deployed because no Education ERP Supabase project is connected.
