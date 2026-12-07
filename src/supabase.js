@@ -12,3 +12,5 @@ export async function insertRecord(table,record,session){const result=await requ
 export async function updateRecord(table,filters,changes,session){const params=new URLSearchParams();for(const [key,value] of Object.entries(filters))params.set(key,value);return request('/rest/v1/'+table+'?'+params.toString(),{method:'PATCH',body:changes,token:session.access_token,prefer:'return=representation'});}
 export async function getBranches(session){return listRecords('branches',session,{select:'id,code,name',order:'name.asc',limit:20});}
 export async function signOut(){const raw=localStorage.getItem(SESSION_KEY);if(raw){try{const session=JSON.parse(raw);await request('/auth/v1/logout',{method:'POST',token:session.access_token});}catch{/* local sign-out still proceeds */}}localStorage.removeItem(SESSION_KEY);}
+
+export async function inviteUser(payload,session){return request('/functions/v1/invite-user',{method:'POST',body:payload,token:session.access_token});}
