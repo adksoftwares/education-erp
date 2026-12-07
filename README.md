@@ -13,9 +13,11 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 ### Frontend
 - Responsive sign-in and Director/Super Admin dashboard UI.
 - Branch switcher for Good Shepherd International School and Victorian Academy.
-- Student directory with search and branch filtering.
-- Navigation scaffolds for users/roles, teachers, courses/divisions, timetable, attendance, examinations, fees/payments, payroll, reports, documents, notifications, audit trail and settings.
-- Sample content only; login is not yet connected to Supabase Auth.
+- Supabase Auth sign-in, session restoration/refresh and sign-out.
+- Authenticated PostgREST data-access helpers and branch-aware live record loading.
+- Student directory reads live student records; authorized branch managers/director can register students.
+- Demo previews are explicitly labelled and are not presented as saved database records.
+- Management workspaces are scaffolded for teachers, courses/divisions, timetable, attendance, examinations, fees/payments, payroll, reports, documents, notifications, audit trail and approvals.
 
 ### Backend foundation added
 - Initial Supabase/PostgreSQL schema migration under `supabase/migrations/`.
@@ -44,3 +46,8 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 See [docs/supabase-setup.md](docs/supabase-setup.md) and copy `.env.example` to `.env` after creating a Supabase project.
 
 **Deployment status:** no Supabase project credentials were provided, so the migration has been committed as source code only. It has not been applied to a live database. No real student/staff records or production credentials are included.
+
+
+## Live data connection
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the hosting environment. Apply the SQL migration in `supabase/migrations/` to a dedicated Education ERP Supabase project, then create Auth users and corresponding `profiles` and `branch_memberships` records. Never place a service-role key in browser environment variables. The live student workspace uses the authenticated session and database RLS; other modules remain staged until their complete create/update workflows are implemented.
