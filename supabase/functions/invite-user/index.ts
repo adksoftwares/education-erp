@@ -18,8 +18,9 @@ Deno.serve(async (req) => {
   const email = input.email?.trim().toLowerCase(), fullName = input.full_name?.trim(), role = input.role, branchId = input.branch_id;
   const allowedRoles = ["branch_manager", "accountant", "teacher", "student", "parent"];
   if (!email || !fullName || !branchId || !role || !allowedRoles.includes(role)) return json({ error: "Email, full name, branch and a valid branch role are required" }, 400);
-  const { data: branch, error: branchError } = await admin.from("branches").select("id").eq("id", branchId).eq("is_active", true).maybeSingle();
+  const { data: branch, error: branchError } = await admin.from("branches").select("id,code").eq("id", branchId).eq("is_active", true).maybeSingle();
   if (branchError || !branch) return json({ error: "Selected institution was not found or is inactive" }, 400);
+  if (role === "accountant" && branch.code !== "GSIS") return json({ error: "Accountant accounts are currently restricted to Good Shepherd International School" }, 400);
   const { data: invitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { data: { full_name: fullName } });
   if (inviteError || !invitation.user) return json({ error: inviteError?.message ?? "Invitation failed" }, 400);
   const userId = invitation.user.id;
