@@ -5,7 +5,7 @@ import {
   Wallet, BadgeDollarSign, FileText, Bell, Settings, Menu, X, ChevronDown,
   ChevronRight, ArrowUpRight, ArrowDownRight, Download, Plus, MoreHorizontal,
   ShieldCheck, Building2, CheckCircle2, AlertCircle, UserRound,
-  FileSpreadsheet, CircleHelp
+  FileSpreadsheet
 } from 'lucide-react';
 import './style.css';
 import { ManagementWorkspace } from './management.jsx';
@@ -451,12 +451,6 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-card">
-            <div className="help-icon"><CircleHelp size={17} /></div>
-            <b>Need assistance?</b>
-            <p>Visit the help centre for guidance.</p>
-            <button onClick={() => go('Help & Support')}>Open help centre <ArrowUpRight size={14} /></button>
-          </div>
           <button className="profile-mini" onClick={handleSignOut} title="Click to sign out">
             <div className="avatar">{initials}</div>
             <div><b>{displayName}</b><small>{role}</small></div>
