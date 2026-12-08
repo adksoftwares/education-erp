@@ -542,3 +542,5 @@ for each row execute function private.notify_workflow_result();
 drop trigger if exists notify_class_delivery_result on public.teacher_class_records;
 create trigger notify_class_delivery_result after update of status on public.teacher_class_records
 for each row execute function private.notify_workflow_result();
+
+grant insert, update on public.parent_student_links to authenticated;
