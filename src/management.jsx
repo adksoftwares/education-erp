@@ -1371,7 +1371,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       canSubmitAttendance: isDirector || isBranchManager || memberships.some(m => m.role === 'teacher'),
       editingRecord
     };
-  }, [lookups, rawRecords, session, isDirector, memberships, selectedBranchObj]);
+  }, [lookups, rawRecords, session, isDirector, memberships, selectedBranchObj, editingRecord]);
 
   const load = useCallback(async () => {
     if (!session || !isSupabaseConfigured) return;
