@@ -7,7 +7,12 @@ set search_path = ''
 as $$
 begin
   if new.status = 'published' then
-    if tg_op = 'INSERT' or old.status is distinct from new.status then
+    if tg_op = 'INSERT' then
+      update public.examination_marks as marks
+         set published_at = coalesce(marks.published_at, now())
+       where marks.examination_id = new.id
+         and marks.published_at is null;
+    elsif old.status is distinct from new.status then
       update public.examination_marks as marks
          set published_at = coalesce(marks.published_at, now())
        where marks.examination_id = new.id
