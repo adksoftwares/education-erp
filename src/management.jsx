@@ -779,6 +779,7 @@ export function ManagementWorkspace({ page, branch, query, setQuery, session, pr
   useEffect(() => {
     setNotice(null);
     setActiveFormKey('');
+    setRows([]);
     load();
   }, [load]);
 

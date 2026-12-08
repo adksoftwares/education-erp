@@ -155,8 +155,8 @@ function App() {
       getBranches(session).catch(() => []),
       listRecords('students', session, { select: 'id,branch_id,status,created_at', limit: 500 }).catch(() => []),
       listRecords('teachers', session, { select: 'id,branch_id,employment_status', limit: 500 }).catch(() => []),
-      listRecords('payments', session, { select: 'id,branch_id,amount,paid_at,receipt_number', order: 'paid_at.desc', limit: 500 }).catch(() => []),
-      listRecords('student_fee_accounts', session, { select: 'id,branch_id,amount_due', limit: 500 }).catch(() => []),
+      listRecords('payments', session, { select: 'id,branch_id,student_id,amount,paid_at,receipt_number', order: 'paid_at.desc', limit: 500 }).catch(() => []),
+      listRecords('student_fee_accounts', session, { select: 'id,branch_id,student_id,amount_due', limit: 500 }).catch(() => []),
       listRecords('attendance_correction_requests', session, { select: 'id,branch_id,status,created_at', limit: 200 }).catch(() => []),
       listRecords('approval_requests', session, { select: 'id,branch_id,request_type,status,created_at', limit: 200 }).catch(() => []),
       listRecords('audit_logs', session, { select: 'id,branch_id,action,table_name,record_id,created_at', order: 'created_at.desc', limit: 6 }).catch(() => []),
@@ -166,8 +166,8 @@ function App() {
   }, [session, passwordSetup, roleKey]);
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard, refreshKey]);
+    if (page === 'Dashboard') loadDashboard();
+  }, [page, loadDashboard, refreshKey]);
 
   const handleSignIn = async e => {
     e?.preventDefault();
@@ -260,9 +260,23 @@ function App() {
     const activeStudents = scopedStudents.filter(s => s.status === 'active').length;
     const scopedTeachers = scopeByBranch(dashData.teachers);
     const activeTeachers = scopedTeachers.filter(t => t.employment_status === 'active').length;
-    const collected = scopeByBranch(dashData.payments).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const billed = scopeByBranch(dashData.feeAccounts).reduce((sum, f) => sum + (Number(f.amount_due) || 0), 0);
-    const outstanding = Math.max(0, billed - collected);
+    const scopedPayments = scopeByBranch(dashData.payments);
+    const scopedFees = scopeByBranch(dashData.feeAccounts);
+    const collected = scopedPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const billedByStudent = {};
+    const paidByStudent = {};
+    scopedFees.forEach(f => {
+      const k = `${f.branch_id || ''}:${f.student_id || f.id}`;
+      billedByStudent[k] = (billedByStudent[k] || 0) + (Number(f.amount_due) || 0);
+    });
+    scopedPayments.forEach(p => {
+      const k = `${p.branch_id || ''}:${p.student_id || p.id}`;
+      paidByStudent[k] = (paidByStudent[k] || 0) + (Number(p.amount) || 0);
+    });
+    const outstanding = Object.entries(billedByStudent).reduce(
+      (sum, [k, due]) => sum + Math.max(0, due - (paidByStudent[k] || 0)),
+      0
+    );
     return {
       totalStudents: scopedStudents.length,
       activeStudents,
