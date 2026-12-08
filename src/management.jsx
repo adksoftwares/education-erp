@@ -1312,7 +1312,9 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const getRowActions = raw => {
     if (!raw?.id) return [];
     const actions = [];
-    if (page === 'Approvals' && ctx.canManageStudents && raw.status === 'pending') {
+    if (page === 'Class Delivery' && ctx.canManageStudents && raw.status === 'pending_approval') {
+      actions.push({ label: 'Approve lesson', tone: 'approve', table: 'teacher_class_records', patch: { status: 'completed', approved_by: ctx.userId, approved_at: new Date().toISOString() }, msg: 'Completed class approved for payroll.' });
+    } else if (page === 'Approvals' && ctx.canManageStudents && raw.status === 'pending') {
       actions.push(
         { label: 'Approve', tone: 'approve', table: 'approval_requests', patch: { status: 'approved', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Approval request approved.' },
         { label: 'Reject', tone: 'reject', table: 'approval_requests', patch: { status: 'rejected', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Approval request rejected.' }
