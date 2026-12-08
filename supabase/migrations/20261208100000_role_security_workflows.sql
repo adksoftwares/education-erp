@@ -548,3 +548,20 @@ create trigger notify_class_delivery_result after update of status on public.tea
 for each row execute function private.notify_workflow_result();
 
 grant insert, update on public.parent_student_links to authenticated;
+
+create or replace function private.is_branch_manager(p_branch_id uuid)
+returns boolean language sql stable security definer set search_path=''
+as $$
+ select exists(select 1 from public.branch_memberships m
+   join public.profiles p on p.id=m.user_id
+   where m.user_id=(select auth.uid()) and m.branch_id=p_branch_id
+     and m.role='branch_manager' and m.is_active and p.is_active);
+$$;
+revoke all on function private.is_branch_manager(uuid) from public;
+grant execute on function private.is_branch_manager(uuid) to authenticated;
+
+drop policy if exists "memberships visible to self director or branch manager" on public.branch_memberships;
+create policy "memberships visible to self director or branch manager" on public.branch_memberships
+for select to authenticated using (
+ user_id=(select auth.uid()) or private.is_director() or private.is_branch_manager(branch_id)
+);
