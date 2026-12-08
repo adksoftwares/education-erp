@@ -20,3 +20,28 @@ export async function requestPasswordReset(email){return request('/auth/v1/recov
 export async function signOut(){const raw=localStorage.getItem(SESSION_KEY);if(raw){try{const session=JSON.parse(raw);await request('/auth/v1/logout',{method:'POST',token:session.access_token});}catch{/* local sign-out still proceeds */}}localStorage.removeItem(SESSION_KEY);localStorage.removeItem(PROFILE_CACHE_KEY);}
 
 export async function inviteUser(payload,session){return request('/functions/v1/invite-user',{method:'POST',body:payload,token:session.access_token});}
+
+export async function listInstitutionDocuments(branchId,session){
+ return request('/storage/v1/object/list/education-documents',{method:'POST',body:{prefix:branchId,limit:100,offset:0,sortBy:{column:'created_at',order:'desc'}},token:session.access_token});
+}
+export async function uploadInstitutionDocument(branchId,file,session){
+ config();
+ if(!branchId||!file)throw new Error('Choose an institution and a file.');
+ if(file.size>20*1024*1024)throw new Error('Documents must be 20 MB or smaller.');
+ const safeName=String(file.name).replace(/[\\/\\\\]/g,'_');
+ const path=branchId+'/'+Date.now()+'-'+safeName;
+ const response=await fetch(URL.replace(/\\/$/,'')+'/storage/v1/object/education-documents/'+path.split('/').map(encodeURIComponent).join('/'),{
+  method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':file.type||'application/octet-stream','x-upsert':'false'},body:file
+ });
+ const data=await response.json().catch(()=>null);
+ if(!response.ok)throw new Error(data?.message||data?.error||'Document upload failed ('+response.status+').');
+ return {name:safeName,path,created_at:new Date().toISOString(),size:file.size};
+}
+export async function downloadInstitutionDocument(path,session){
+ config();
+ const response=await fetch(URL.replace(/\\/$/,'')+'/storage/v1/object/authenticated/education-documents/'+path.split('/').map(encodeURIComponent).join('/'),{
+  headers:{apikey:KEY,Authorization:'Bearer '+session.access_token}
+ });
+ if(!response.ok)throw new Error('Unable to download document ('+response.status+').');
+ return response.blob();
+}
