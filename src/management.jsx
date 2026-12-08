@@ -563,6 +563,22 @@ const FORM_DEFS = {
       return `Fee accounts generated for ${count} student ${count === 1 ? 'record' : 'records'}. Existing matching charges were skipped.`;
     }
   },
+  'Reverse Payment': {
+    title: 'Reverse payment',
+    editTitle: 'Reverse payment',
+    editSubmit: 'Confirm payment reversal',
+    desc: 'Create an audited reversal receipt. The original payment remains unchanged and cannot be reversed twice.',
+    submit: 'Confirm payment reversal',
+    canAccess: ctx => ctx.canManageFinance,
+    defaults: () => ({ payment_id: '', notes: '' }),
+    fields: () => [
+      { name: 'notes', label: 'Reason for reversal', placeholder: 'Explain why this payment is being reversed', required: true }
+    ],
+    submitData: async (values, ctx) => {
+      const reversal = await rpc('reverse_payment', { p_payment_id: values.payment_id, p_notes: values.notes.trim() }, ctx.session);
+      return `Payment reversed. New reversal receipt: ${reversal?.receipt_number || 'created'}.`;
+    }
+  },
   'Fee Structures': {
     button:'Add fee structure', title:'Create fee structure', editTitle:'Edit fee structure', editSubmit:'Save fee structure',
     desc:'Configure institutional fee tariffs by division or course and effective dates.', submit:'Save fee structure', canAccess:ctx=>ctx.canManageFinance,
@@ -781,8 +797,8 @@ function mapRows(page, records, lookups) {
     if (page === 'Examinations') return [r.name, branchName, divisionName, formatDate(r.exam_date), formatRole(r.status)];
     if (page === 'Fee Structures') return [r.fee_name, branchName, [divisionNames[r.division_id], courseNames[r.course_id]].filter(Boolean).join(' · ') || 'General', 'Rs. ' + r.amount, formatDate(r.effective_from), r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Fees & Payments' && !r.receipt_number) return [r.fee_account_id || r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + (r.balance ?? r.amount_due), formatDate(r.due_date)];
-    if (page === 'Fees & Payments') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatRole(r.payment_method)];
-    if (page === 'Financial Reports') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatDate(r.paid_at)];
+    if (page === 'Fees & Payments') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, r.reversal_of ? 'Reversal' : formatRole(r.payment_method)];
+    if (page === 'Financial Reports') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, r.reversal_of ? 'Reversal' : formatDate(r.paid_at)];
     if (page === 'Timetable') return [r.subject, classNames[r.class_id] || r.class_id, teacherNames[r.teacher_id] || r.teacher_id, formatDateTime(r.starts_at), formatDateTime(r.ends_at)];
     if (page === 'Attendance') return [studentNames[r.student_id] || r.student_id, classNames[r.class_id] || r.class_id, formatDate(r.attendance_date), formatRole(r.status), profileNames[r.marked_by] || r.marked_by];
     if (page === 'Teacher Payroll') return [teacherNames[r.teacher_id] || r.teacher_id, `${r.period_start} – ${r.period_end}`, r.completed_classes, 'Rs. ' + r.gross_amount, formatRole(r.status)];
@@ -1454,6 +1470,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     setEditingRecord(record);
     const initialValues = record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx);
     if (record && key === 'Apply Fee Structure') initialValues.fee_structure_id = record.id;
+    if (record && key === 'Reverse Payment') initialValues.payment_id = record.id;
     if (record && Object.prototype.hasOwnProperty.call(record, 'is_active')) initialValues.is_active = String(record.is_active);
     if (record && key === 'Timetable') {
       const toLocalDateTime = value => { if (!value) return ''; const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
@@ -1517,6 +1534,10 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
     if (page === 'Timetable' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Timetable' });
     if (page === 'Examinations' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Examinations' });
+    if (page === 'Fees & Payments' && ctx.canManageFinance && raw.receipt_number) {
+      actions.push({ label: 'Print receipt', tone: '', exportReceipt: true });
+      if (!raw.reversal_of) actions.push({ label: 'Reverse payment', tone: 'reject', form: 'Reverse Payment' });
+    }
     if (page === 'Fee Structures' && ctx.canManageFinance) {
       actions.push({ label: 'Edit', tone: '', form: 'Fee Structures' });
       actions.push({ label: 'Apply to students', tone: 'approve', form: 'Apply Fee Structure' });
@@ -1570,6 +1591,25 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const hasRowActions = rowEntries.some(e => getRowActions(e.raw).length > 0);
 
   const handleRowAction = async (raw, act) => {
+    if (act.exportReceipt) {
+      const student = lookups.students.find(s => s.id === raw.student_id);
+      const branchName = lookups.branches.find(b => b.id === raw.branch_id)?.name || branch;
+      const isReversal = Boolean(raw.reversal_of);
+      const filename = `receipt-${String(raw.receipt_number || raw.id).toLowerCase().replace(/[^a-z0-9-]+/g, '-')}.pdf`;
+      exportRowsPdf({
+        filename,
+        title: isReversal ? 'Payment Reversal Receipt' : 'Official Payment Receipt',
+        subtitle: isReversal ? 'Reversal transaction · Original payment remains in the audit ledger' : 'Student fee payment receipt',
+        branch: branchName,
+        author: profile?.full_name || profile?.email || 'Education ERP User',
+        dateRange: formatDateTime(raw.paid_at),
+        columns: ['Receipt number', 'Student', 'Amount (LKR)', 'Method', 'Payment date', 'Notes'],
+        rows: [[raw.receipt_number, student ? `${student.student_number} · ${student.full_name}` : raw.student_id, Number(raw.amount).toLocaleString('en-LK'), formatRole(raw.payment_method), formatDateTime(raw.paid_at), raw.notes || '—']],
+        summaryPairs: [['Receipt', raw.receipt_number], ['Institution', branchName], ['Transaction', isReversal ? 'Reversal' : 'Payment'], ['Amount', 'LKR ' + Number(raw.amount).toLocaleString('en-LK')]]
+      });
+      setNotice({ tone: 'success', text: `Receipt ${raw.receipt_number} exported as PDF.` });
+      return;
+    }
     if (act.form) {
       toggleForm(act.form, raw);
       return;
