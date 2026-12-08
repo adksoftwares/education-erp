@@ -1477,6 +1477,13 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     const actions = [];
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
     if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
+    if (page === 'Users & Roles' && (ctx.isDirector || ctx.canManageStudents) && raw.user_id !== ctx.userId) {
+      const canManageMembership = ctx.isDirector || ['teacher', 'student', 'parent'].includes(raw.role);
+      if (canManageMembership) {
+        const nextActive = !raw.is_active;
+        actions.push({ label: nextActive ? 'Reactivate access' : 'Deactivate access', tone: nextActive ? 'approve' : 'reject', table: 'branch_memberships', patch: { is_active: nextActive }, msg: nextActive ? 'Institution access reactivated.' : 'Institution access deactivated.' });
+      }
+    }
     if (page === 'Attendance Corrections' && ctx.canManageStudents && raw.status === 'pending') {
       actions.push(
         {label:'Approve & apply',tone:'approve',rpc:'review_attendance_correction',rpcArgs:{p_request_id:raw.id,p_decision:'approved'},msg:'Attendance correction approved and applied.'},
