@@ -16,6 +16,7 @@ const MODULES = {
   'Fees & Payments': { title: 'Fees & payments', desc: 'Fee structures, student balances and payment receipts.', table: 'payments' },
   'Timetable': { title: 'Timetable planner', desc: 'Class schedules and teaching assignments.', table: 'timetable_entries' },
   'Attendance': { title: 'Attendance register', desc: 'Submitted attendance and correction workflows.', table: 'attendance_records', order: 'submitted_at.desc' },
+  'Class Delivery': { title: 'Class delivery & approvals', desc: 'Teacher lesson completion submissions and manager approval.', table: 'teacher_class_records' },
   'Teacher Payroll': { title: 'Teacher payroll', desc: 'Approved class-based earnings and salary statements.', table: 'salary_statements' },
   'Financial Reports': { title: 'Financial reports', desc: 'Branch-separated collections, arrears and payroll summaries.', table: 'payments' },
   'Approvals': { title: 'Approval centre', desc: 'Review branch requests and authorization workflows.', table: 'approval_requests' },
@@ -38,6 +39,7 @@ const COLUMNS = {
   'Fees & Payments': ['Receipt / Fee', 'Student', 'Description / Branch', 'Amount', 'Due / Method'],
   'Timetable': ['Subject', 'Class', 'Teacher', 'Starts', 'Ends'],
   'Attendance': ['Student', 'Class', 'Date', 'Status', 'Marked by'],
+  'Class Delivery': ['Teacher', 'Class', 'Date', 'Status', 'Approved by'],
   'Teacher Payroll': ['Teacher', 'Period', 'Completed classes', 'Gross amount', 'Status'],
   'Financial Reports': ['Receipt', 'Student', 'Branch', 'Amount', 'Paid at'],
   'Approvals': ['Request type', 'Branch', 'Requested by', 'Submitted', 'Status'],
@@ -56,7 +58,8 @@ const PAGE_ACTIONS = {
   'Examinations': ['Examinations', 'Examination Marks'],
   'Fees & Payments': ['Fees & Payments', 'Fee Account'],
   'Financial Reports': ['Fees & Payments', 'Fee Account'],
-  'Teacher Payroll': ['Teacher Payroll', 'Generate Payroll'],
+  'Teacher Payroll': ['Teacher Payroll', 'Generate Payroll', 'Class Rates'],
+  'Class Delivery': ['Record Class Delivery'],
   'Approvals': ['Approvals'],
   'Users & Roles': ['Users & Roles']
 };
@@ -615,6 +618,7 @@ function mapRows(page, records, lookups) {
     if (page === 'Timetable') return [r.subject, classNames[r.class_id] || r.class_id, teacherNames[r.teacher_id] || r.teacher_id, formatDateTime(r.starts_at), formatDateTime(r.ends_at)];
     if (page === 'Attendance') return [studentNames[r.student_id] || r.student_id, classNames[r.class_id] || r.class_id, formatDate(r.attendance_date), formatRole(r.status), profileNames[r.marked_by] || r.marked_by];
     if (page === 'Teacher Payroll') return [teacherNames[r.teacher_id] || r.teacher_id, `${r.period_start} – ${r.period_end}`, r.completed_classes, 'Rs. ' + r.gross_amount, formatRole(r.status)];
+    if (page === 'Class Delivery') return [teacherNames[r.teacher_id] || r.teacher_id, classNames[r.class_id] || r.class_id, formatDate(r.class_date), formatRole(r.status), profileNames[r.approved_by] || '—'];
     if (page === 'Approvals') return [formatRole(r.request_type), branchName, profileNames[r.requested_by] || r.requested_by, formatDate(r.created_at), formatRole(r.status)];
     if (page === 'Notifications') return [r.title, r.body, profileNames[r.recipient_user_id] || r.recipient_user_id, formatDate(r.created_at), r.read_at ? 'Read' : 'Unread'];
     if (page === 'Audit Trail') return [r.action, r.table_name, r.record_id || '—', profileNames[r.actor_user_id] || r.actor_user_id || '—', formatDate(r.created_at)];
