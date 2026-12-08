@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -791,6 +791,13 @@ export function ReportsCenter({ branch, session, profile }) {
   const [busyKey, setBusyKey] = useState('');
   const [notice, setNotice] = useState(null);
   const [preview, setPreview] = useState(null);
+  const previewRef = useRef(null);
+
+  useEffect(() => {
+    if (preview?.shouldScroll) {
+      previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [preview]);
 
   const currentDef = useMemo(
     () => availableReports.find(r => r.id === selectedReportId) || availableReports[0],
@@ -813,6 +820,7 @@ export function ReportsCenter({ branch, session, profile }) {
         subtitle: reportDef.desc,
         branchLabel: branchObj?.name || branch,
         dateLabel,
+        shouldScroll: format === 'preview',
         ...result
       });
 
@@ -834,6 +842,8 @@ export function ReportsCenter({ branch, session, profile }) {
           summaryPairs: result.summaryPairs
         });
         setNotice({ tone: 'success', text: `Created PDF report "${reportDef.title}" (${result.rows.length} rows) as ${filename}.` });
+      } else {
+        setNotice({ tone: 'success', text: `Preview ready for "${reportDef.title}" (${result.rows.length} ${result.rows.length === 1 ? 'row' : 'rows'}).` });
       }
     } catch (err) {
       setNotice({ tone: 'warn', text: err.message || 'Unable to generate the selected report.' });
@@ -922,52 +932,8 @@ export function ReportsCenter({ branch, session, profile }) {
         </div>
       </section>
 
-      <section className="panel compact">
-        <div className="panel-head">
-          <div>
-            <h3>All available reports</h3>
-            <p>One-click PDF and CSV generation for every report permitted on your account.</p>
-          </div>
-        </div>
-        <div className="report-grid">
-          {availableReports.map(r => (
-            <article className={`report-card ${currentDef?.id === r.id ? 'selected' : ''}`} key={r.id}>
-              <div className="report-card-top">
-                <span className="report-badge">{r.category}</span>
-                {currentDef?.id === r.id && <span className="status active">Selected</span>}
-              </div>
-              <h4>{r.title}</h4>
-              <p>{r.desc}</p>
-              <div className="report-card-actions">
-                <button
-                  className="secondary small"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => { setSelectedReportId(r.id); executeReport(r, 'preview'); }}
-                >
-                  <Eye size={13} /> Preview
-                </button>
-                <button
-                  className="secondary small"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => { setSelectedReportId(r.id); executeReport(r, 'csv'); }}
-                >
-                  <FileSpreadsheet size={13} /> CSV
-                </button>
-                <button
-                  className="primary small"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => { setSelectedReportId(r.id); executeReport(r, 'pdf'); }}
-                >
-                  <Download size={13} /> PDF
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
       {preview && (
-        <section className="panel table-panel">
+        <section className="panel table-panel compact" ref={previewRef}>
           <div className="table-toolbar">
             <div>
               <h3>{preview.title}</h3>
@@ -979,6 +945,9 @@ export function ReportsCenter({ branch, session, profile }) {
               </button>
               <button className="primary small" onClick={() => executeReport(currentDef, 'pdf')}>
                 <Download size={13} /> Export PDF
+              </button>
+              <button className="secondary small" onClick={() => setPreview(null)}>
+                <X size={13} /> Close
               </button>
             </div>
           </div>
@@ -1024,6 +993,50 @@ export function ReportsCenter({ branch, session, profile }) {
           </div>
         </section>
       )}
+
+      <section className="panel compact">
+        <div className="panel-head">
+          <div>
+            <h3>All available reports</h3>
+            <p>One-click PDF and CSV generation for every report permitted on your account.</p>
+          </div>
+        </div>
+        <div className="report-grid">
+          {availableReports.map(r => (
+            <article className={`report-card ${currentDef?.id === r.id ? 'selected' : ''}`} key={r.id}>
+              <div className="report-card-top">
+                <span className="report-badge">{r.category}</span>
+                {currentDef?.id === r.id && <span className="status active">Selected</span>}
+              </div>
+              <h4>{r.title}</h4>
+              <p>{r.desc}</p>
+              <div className="report-card-actions">
+                <button
+                  className="secondary small"
+                  disabled={Boolean(busyKey)}
+                  onClick={() => { setSelectedReportId(r.id); executeReport(r, 'preview'); }}
+                >
+                  <Eye size={13} /> {busyKey === `${r.id}:preview` ? 'Loading…' : 'Preview'}
+                </button>
+                <button
+                  className="secondary small"
+                  disabled={Boolean(busyKey)}
+                  onClick={() => { setSelectedReportId(r.id); executeReport(r, 'csv'); }}
+                >
+                  <FileSpreadsheet size={13} /> {busyKey === `${r.id}:csv` ? 'Creating…' : 'CSV'}
+                </button>
+                <button
+                  className="primary small"
+                  disabled={Boolean(busyKey)}
+                  onClick={() => { setSelectedReportId(r.id); executeReport(r, 'pdf'); }}
+                >
+                  <Download size={13} /> {busyKey === `${r.id}:pdf` ? 'Creating…' : 'PDF'}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
     </>
   );
 }
