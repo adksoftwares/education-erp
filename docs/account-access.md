@@ -28,6 +28,7 @@ Navigation is filtered by the signed-in role. Branch selection is restricted to 
 - Teachers see only explicitly assigned classes. Class delivery must be approved before it is counted in payroll.
 - Payroll statements are generated from approved lessons and effective rates; manual amount entry is disabled. Managers can approve drafts, while only the Director can authorize and mark them paid.
 - Branch memberships and database row-level security remain the authorization source; hiding navigation is not treated as security.
+- Directors can deactivate or reactivate institution memberships. Branch Managers can manage Teacher, Student and Parent access only within their own institution. Users cannot deactivate their own access, change their assigned role through this control, or remove the last active Branch Manager. Accounts without any active institution membership are denied workspace access.
 
 ## Required deployment configuration
 - Apply every SQL migration in `supabase/migrations` in filename order.
