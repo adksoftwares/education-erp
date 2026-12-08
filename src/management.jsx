@@ -340,7 +340,7 @@ const FORM_DEFS = {
   'Timetable': {
     button: 'Add schedule',
     title: 'Add timetable entry',
-    desc: 'Assign a class, teacher and session window.',
+    desc: 'Assign a class, teacher and room. The system blocks overlapping teacher, class and classroom sessions.',
     submit: 'Save schedule',
     canAccess: ctx => ctx.canManageStudents,
     defaults: ctx => ({ branch_id: ctx.defaultBranchId, class_id: '', teacher_id: '', subject: '', classroom: '', starts_at: '', ends_at: '', status: 'published' }),
@@ -359,9 +359,12 @@ const FORM_DEFS = {
       ];
     },
     submitData: async (values, ctx) => {
-      if (new Date(values.ends_at) <= new Date(values.starts_at)) {
-        throw new Error('End time must be after start time.');
+      const start = new Date(values.starts_at);
+      const end = new Date(values.ends_at);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+        throw new Error('Choose a valid start and end time. The end must be after the start.');
       }
+      try {
       await insertRecord('timetable_entries', {
         branch_id: values.branch_id,
         class_id: values.class_id,
@@ -373,7 +376,15 @@ const FORM_DEFS = {
         status: values.status || 'published',
         created_by: ctx.userId
       }, ctx.session);
-      return 'Timetable entry saved.';
+      } catch (error) {
+        const message = String(error?.message || '');
+        if (message.includes('timetable_teacher_no_overlap')) throw new Error('This teacher already has another class during the selected time.');
+        if (message.includes('timetable_class_no_overlap')) throw new Error('This class already has another timetable entry during the selected time.');
+        if (message.includes('timetable_classroom_no_overlap')) throw new Error('This classroom is already booked during the selected time.');
+        throw error;
+      }
+      return 'Timetable entry saved. Teacher, class and classroom availability were checked.';
+
     }
   },
   'Attendance': {
@@ -521,17 +532,16 @@ const FORM_DEFS = {
   'Fees & Payments': {
     button: 'Record payment',
     title: 'Record fee payment',
-    desc: 'Payments are append-only ledger entries scoped to the student institution.',
+    desc: 'Payments are append-only. A unique institution/year receipt number is generated automatically when you save.'
     submit: 'Save payment',
     canAccess: ctx => ctx.canManageFinance,
-    defaults: ctx => ({ branch_id: ctx.defaultBranchId, student_id: '', fee_account_id: '', receipt_number: '', amount: '', payment_method: 'cash', notes: '' }),
+    defaults: ctx => ({ branch_id: ctx.defaultBranchId, student_id: '', fee_account_id: '', amount: '', payment_method: 'cash', notes: '' }),
     fields: (values, ctx) => {
       const students = filterByBranch(ctx.students, values.branch_id);
       return [
         { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getFinanceBranches(ctx)), required: true, resets: ['student_id'] },
         { name: 'student_id', label: 'Student', type: 'select', options: students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]), required: true, resets: ['fee_account_id'] },
         { name: 'fee_account_id', label: 'Fee item (optional)', type: 'select', options: [['','Unallocated payment'],...ctx.feeAccounts.filter(a=>a.branch_id===values.branch_id&&a.student_id===values.student_id).map(a=>[a.id,`${a.description} · Rs. ${a.amount_due}`])] },
-        { name: 'receipt_number', label: 'Receipt number', placeholder: 'e.g. GS-1049', required: true },
         { name: 'amount', label: 'Amount (LKR)', type: 'number', placeholder: 'e.g. 15000', required: true },
         { name: 'payment_method', label: 'Method', type: 'select', options: [['cash', 'Cash'], ['bank_transfer', 'Bank Transfer'], ['card', 'Card'], ['online', 'Online'], ['other', 'Other']] },
         { name: 'notes', label: 'Notes', placeholder: 'Optional reference' }
@@ -539,17 +549,17 @@ const FORM_DEFS = {
     },
     submitData: async (values, ctx) => {
       if (!(Number(values.amount) > 0)) throw new Error('Amount must be greater than 0.');
-      await insertRecord('payments', {
+      const payment = await insertRecord('payments', {
         branch_id: values.branch_id,
         student_id: values.student_id,
         ...(values.fee_account_id ? { fee_account_id: values.fee_account_id } : {}),
-        receipt_number: values.receipt_number.trim(),
         amount: Number(values.amount),
         payment_method: values.payment_method || 'cash',
         notes: values.notes?.trim() || null,
         recorded_by: ctx.userId
       }, ctx.session);
-      return 'Payment receipt recorded.';
+      if (!payment?.receipt_number) throw new Error('Payment was saved but the server did not return its receipt number. Refresh the payment register before retrying.');
+      return `Payment saved. Receipt number: ${payment.receipt_number}`;
     }
   },
   'Fee Account': {
