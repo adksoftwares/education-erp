@@ -35,7 +35,9 @@ as $$
  select exists (select 1 from public.students s
    where s.id=p_student_id and (
      s.linked_user_id=(select auth.uid())
-     or (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active)\n       and exists(select 1 from public.parent_student_links l\n         where l.student_id=s.id and l.parent_user_id=(select auth.uid()) and l.is_verified))
+     or (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active)
+       and exists(select 1 from public.parent_student_links l
+         where l.student_id=s.id and l.parent_user_id=(select auth.uid()) and l.is_verified))
    ));
 $$;
 
