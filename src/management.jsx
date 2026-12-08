@@ -48,7 +48,7 @@ const COLUMNS = {
 };
 
 const PAGE_ACTIONS = {
-  'Students': ['Students', 'Enrolments'],
+  'Students': ['Students', 'Enrolments', 'Link Student Account', 'Link Parent Account'],
   'Teachers': ['Teachers', 'Assign Classes'],
   'Courses & Divisions': ['Courses & Divisions', 'Classes'],
   'Timetable': ['Timetable', 'Classes'],
@@ -1139,7 +1139,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
 
   const [rows, setRows] = useState([]);
   const [rawRecords, setRawRecords] = useState([]);
-  const [lookups, setLookups] = useState({ branches: [], divisions: [], students: [], teachers: [], classes: [], courses: [], examinations: [], profiles: [] });
+  const [lookups, setLookups] = useState({ branches: [], divisions: [], students: [], teachers: [], classes: [], courses: [], examinations: [], profiles: [], branchMemberships: [] });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rowBusyKey, setRowBusyKey] = useState('');
@@ -1190,7 +1190,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     setLoading(true);
     setError('');
     try {
-      const [branches, divisions, students, teachers, classes, courses, examinations, profiles] = await Promise.all([
+      const [branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships] = await Promise.all([
         getBranches(session),
         listRecords('divisions', session, { select: 'id,branch_id,code,name', order: 'name.asc', limit: 50 }).catch(() => []),
         listRecords('students', session, { select: 'id,branch_id,student_number,full_name', order: 'full_name.asc', limit: 500 }).catch(() => []),
@@ -1198,14 +1198,14 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
         listRecords('classes', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
         listRecords('courses', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
         listRecords('examinations', session, { select: 'id,branch_id,name,status', order: 'created_at.desc', limit: 200 }).catch(() => []),
-        listRecords('profiles', session, { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }).catch(() => [])
+        listRecords('profiles', session, { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }).catch(() => []),\n        listRecords('branch_memberships', session, { select: 'id,user_id,branch_id,role,is_active', filters: {}, limit: 1000 }).catch(() => [])
       ]);
       const profileById = Object.fromEntries(profiles.map(p => [p.id, p.full_name]));
       const nextLookups = {
         branches, divisions, students, teachers, classes, courses, examinations, profiles,
         teacherLabel: t => (profileById[t.user_id] ? `${t.employee_number} · ${profileById[t.user_id]}` : t.employee_number)
       };
-      setLookups({ branches, divisions, students, teachers, classes, courses, examinations, profiles });
+      setLookups({ branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships });
       const selected = branches.find(x => x.name === branch);
       const filters = {};
       if (selected && recordsTable !== 'branches' && recordsTable !== 'notifications') {
