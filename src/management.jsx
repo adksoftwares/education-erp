@@ -613,7 +613,7 @@ function mapRows(page, records, lookups) {
     if (page === 'Teachers') return [r.employee_number, profileNames[r.user_id] || r.user_id, branchName, r.qualifications || '—', formatRole(r.employment_status)];
     if (page === 'Courses & Divisions') return [r.course_code || '—', r.name, branchName, divisionName, r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Examinations') return [r.name, branchName, divisionName, formatDate(r.exam_date), formatRole(r.status)];
-    if (page === 'Fees & Payments' && !r.receipt_number) return [r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + r.amount_due, formatDate(r.due_date)];
+    if (page === 'Fees & Payments' && !r.receipt_number) return [r.fee_account_id || r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + (r.balance ?? r.amount_due), formatDate(r.due_date)];
     if (page === 'Fees & Payments') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatRole(r.payment_method)];
     if (page === 'Financial Reports') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatDate(r.paid_at)];
     if (page === 'Timetable') return [r.subject, classNames[r.class_id] || r.class_id, teacherNames[r.teacher_id] || r.teacher_id, formatDateTime(r.starts_at), formatDateTime(r.ends_at)];
@@ -1165,7 +1165,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const meta = MODULES[page] || MODULES['Users & Roles'];
   const accountRole = profile?.system_role === 'director' ? 'director' : (profile?.memberships?.[0]?.role || 'student');
   const isFamilyFeeView = page === 'Fees & Payments' && (accountRole === 'student' || accountRole === 'parent');
-  const recordsTable = isFamilyFeeView ? 'student_fee_accounts' : meta.table;
+  const recordsTable = isFamilyFeeView ? 'student_fee_balances' : meta.table;
   const recordsSelect = isFamilyFeeView ? '*' : (meta.select || '*');
 
   const [rows, setRows] = useState([]);
