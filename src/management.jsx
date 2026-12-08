@@ -13,6 +13,7 @@ const MODULES = {
   'Teachers': { title: 'Teacher directory', desc: 'Staff profiles and employment details.', table: 'teachers' },
   'Courses & Divisions': { title: 'Courses & divisions', desc: 'Programmes, divisions and course ownership.', table: 'courses' },
   'Examinations': { title: 'Examinations & marks', desc: 'Examination schedules and academic results.', table: 'examinations' },
+  'Fee Structures': { title: 'Fee structures & tariffs', desc: 'Institutional fee tariffs and effective dates.', table: 'fee_structures' },
   'Fees & Payments': { title: 'Fees & payments', desc: 'Fee structures, student balances and payment receipts.', table: 'payments' },
   'Timetable': { title: 'Timetable planner', desc: 'Class schedules and teaching assignments.', table: 'timetable_entries' },
   'Attendance': { title: 'Attendance register', desc: 'Submitted attendance and correction workflows.', table: 'attendance_records', order: 'submitted_at.desc' },
@@ -35,6 +36,7 @@ const COLUMNS = {
   'Teachers': ['Employee ID', 'Teacher account', 'Branch', 'Qualifications', 'Status'],
   'Courses & Divisions': ['Course code', 'Course / division', 'Branch', 'Division', 'Status'],
   'Examinations': ['Exam', 'Branch', 'Division', 'Date', 'Status'],
+  'Fee Structures': ['Fee name', 'Branch', 'Division / course', 'Amount', 'Effective from', 'Status'],
   'Fees & Payments': ['Receipt / Fee', 'Student', 'Description / Branch', 'Amount', 'Due / Method'],
   'Timetable': ['Subject', 'Class', 'Teacher', 'Starts', 'Ends'],
   'Attendance': ['Student', 'Class', 'Date', 'Status', 'Marked by'],
@@ -56,6 +58,7 @@ const PAGE_ACTIONS = {
   'Timetable': ['Timetable', 'Classes'],
   'Attendance': ['Attendance', 'Attendance Correction'],
   'Examinations': ['Examinations', 'Examination Marks'],
+  'Fee Structures': ['Fee Structures'],
   'Fees & Payments': ['Fees & Payments', 'Fee Account'],
   'Financial Reports': ['Fees & Payments', 'Fee Account'],
   'Teacher Payroll': ['Generate Payroll', 'Class Rates'],
@@ -336,111 +339,73 @@ const FORM_DEFS = {
     }
   },
   'Courses & Divisions': {
-    button: 'Add course',
-    title: 'Add course',
-    desc: 'Create an academic course or programme under an institution.',
-    submit: 'Save course',
+    button: 'Add course', title: 'Add course', editTitle: 'Edit course', editSubmit: 'Save course changes',
+    desc: 'Create and maintain academic courses and programmes under an institution.', submit: 'Save course',
     canAccess: ctx => ctx.canManageStudents,
     defaults: ctx => ({ branch_id: ctx.defaultBranchId, division_id: '', course_code: '', name: '', is_active: 'true' }),
     fields: (values, ctx) => {
-      const divs = filterByBranch(ctx.divisions, values.branch_id);
+      const divs = filterByBranch(ctx.divisions, values.branch_id || ctx.defaultBranchId);
+      if (ctx.editingRecord) return [
+        { name: 'course_code', label: 'Course code' }, { name: 'name', label: 'Course name', required: true },
+        ...(divs.length ? [{ name: 'division_id', label: 'Division', type: 'select', options: [['', 'No division'], ...divs.map(d => [d.id, d.name])] }] : []),
+        { name: 'is_active', label: 'Status', type: 'select', options: [['true', 'Active'], ['false', 'Inactive']] }
+      ];
       return [
-        { name: 'course_code', label: 'Course code', placeholder: 'e.g. VA-IELTS-01' },
-        { name: 'name', label: 'Course name', placeholder: 'e.g. IELTS Academic Prep', required: true },
+        { name: 'course_code', label: 'Course code', placeholder: 'e.g. VA-IELTS-01' }, { name: 'name', label: 'Course name', placeholder: 'e.g. IELTS Academic Prep', required: true },
         { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getManagedBranches(ctx)), required: true, resets: ['division_id'] },
         ...(divs.length ? [{ name: 'division_id', label: 'Division', type: 'select', options: divs.map(d => [d.id, d.name]) }] : []),
         { name: 'is_active', label: 'Status', type: 'select', options: [['true', 'Active'], ['false', 'Inactive']] }
       ];
     },
-    submitData: async (values, ctx) => {
-      await insertRecord('courses', {
-        branch_id: values.branch_id,
-        name: values.name.trim(),
-        course_code: values.course_code?.trim() || null,
-        is_active: values.is_active !== 'false',
-        ...(values.division_id ? { division_id: values.division_id } : {})
-      }, ctx.session);
-      return 'Course saved to Supabase.';
-    }
+    submitData: async (v, ctx) => { await insertRecord('courses', { branch_id:v.branch_id, name:v.name.trim(), course_code:v.course_code?.trim()||null, is_active:v.is_active!=='false', division_id:v.division_id||null }, ctx.session); return 'Course saved to Supabase.'; },
+    updateData: async (v, ctx, r) => { await updateRecord('courses', {id:'eq.'+r.id}, {name:v.name.trim(),course_code:v.course_code?.trim()||null,division_id:v.division_id||null,is_active:v.is_active!=='false'}, ctx.session); return 'Course updated.'; }
   },
   'Classes': {
-    button: 'Add class',
-    secondary: true,
-    title: 'Create class',
-    desc: 'Classes connect courses, timetables and attendance registers.',
-    submit: 'Save class',
+    button: 'Add class', secondary: true, title: 'Create class', editTitle: 'Edit class', editSubmit: 'Save class changes',
+    desc: 'Classes connect courses, timetables and attendance registers.', submit: 'Save class',
     canAccess: ctx => ctx.canManageStudents,
-    defaults: ctx => ({ branch_id: ctx.defaultBranchId, division_id: '', course_id: '', name: '', academic_year: String(new Date().getFullYear()) }),
-    fields: (values, ctx) => {
-      const divs = filterByBranch(ctx.divisions, values.branch_id);
-      const courses = filterByBranch(ctx.courses, values.branch_id);
-      return [
-        { name: 'name', label: 'Class name', placeholder: 'e.g. Grade 8A / IELTS Batch A', required: true },
-        { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getManagedBranches(ctx)), required: true, resets: ['division_id', 'course_id'] },
-        ...(divs.length ? [{ name: 'division_id', label: 'Division', type: 'select', options: divs.map(d => [d.id, d.name]) }] : []),
-        ...(courses.length ? [{ name: 'course_id', label: 'Course', type: 'select', options: courses.map(c => [c.id, c.name]) }] : []),
-        { name: 'academic_year', label: 'Academic year', type: 'number', placeholder: '2026' }
+    defaults: ctx => ({ branch_id:ctx.defaultBranchId, division_id:'', course_id:'', name:'', academic_year:String(new Date().getFullYear()), is_active:'true' }),
+    fields: (v,ctx) => {
+      const branchId=v.branch_id||ctx.defaultBranchId, divs=filterByBranch(ctx.divisions,branchId), courses=filterByBranch(ctx.courses,branchId);
+      const optional=[
+        ...(divs.length?[{name:'division_id',label:'Division',type:'select',options:[['','No division'],...divs.map(d=>[d.id,d.name])]}]:[]),
+        ...(courses.length?[{name:'course_id',label:'Course',type:'select',options:[['','No course'],...courses.map(x=>[x.id,x.name])]}]:[])
       ];
+      if(ctx.editingRecord)return [{name:'name',label:'Class name',required:true},...optional,{name:'academic_year',label:'Academic year',type:'number'},{name:'is_active',label:'Status',type:'select',options:[['true','Active'],['false','Inactive']]}];
+      return [{name:'name',label:'Class name',placeholder:'e.g. Grade 8A / IELTS Batch A',required:true},{name:'branch_id',label:'Institution',type:'select',options:branchOpts(getManagedBranches(ctx)),required:true,resets:['division_id','course_id']},...optional,{name:'academic_year',label:'Academic year',type:'number',placeholder:'2026'}];
     },
-    submitData: async (values, ctx) => {
-      await insertRecord('classes', {
-        branch_id: values.branch_id,
-        name: values.name.trim(),
-        academic_year: values.academic_year ? Number(values.academic_year) : null,
-        ...(values.division_id ? { division_id: values.division_id } : {}),
-        ...(values.course_id ? { course_id: values.course_id } : {})
-      }, ctx.session);
-      return 'Class created in Supabase.';
-    }
+    submitData:async(v,ctx)=>{await insertRecord('classes',{branch_id:v.branch_id,name:v.name.trim(),academic_year:v.academic_year?Number(v.academic_year):null,division_id:v.division_id||null,course_id:v.course_id||null},ctx.session);return 'Class created in Supabase.';},
+    updateData:async(v,ctx,r)=>{await updateRecord('classes',{id:'eq.'+r.id},{name:v.name.trim(),academic_year:v.academic_year?Number(v.academic_year):null,division_id:v.division_id||null,course_id:v.course_id||null,is_active:v.is_active!=='false'},ctx.session);return 'Class updated.';}
   },
   'Timetable': {
-    button: 'Add schedule',
-    title: 'Add timetable entry',
-    desc: 'Assign a class, teacher and room. The system blocks overlapping teacher, class and classroom sessions.',
-    submit: 'Save schedule',
-    canAccess: ctx => ctx.canManageStudents,
-    defaults: ctx => ({ branch_id: ctx.defaultBranchId, class_id: '', teacher_id: '', subject: '', classroom: '', starts_at: '', ends_at: '', status: 'published' }),
-    fields: (values, ctx) => {
-      const classes = filterByBranch(ctx.classes, values.branch_id);
-      const teachers = filterByBranch(ctx.teachers, values.branch_id);
+    button:'Add schedule', title:'Add timetable entry', editTitle:'Edit timetable entry', editSubmit:'Save schedule changes',
+    desc:'Assign a class, teacher and room. The system blocks overlapping teacher, class and classroom sessions.', submit:'Save schedule',
+    canAccess:ctx=>ctx.canManageStudents,
+    defaults:ctx=>({branch_id:ctx.defaultBranchId,class_id:'',teacher_id:'',subject:'',classroom:'',starts_at:'',ends_at:'',status:'published'}),
+    fields:(v,ctx)=>{
+      const branchId=v.branch_id||ctx.defaultBranchId, classes=filterByBranch(ctx.classes,branchId), teachers=filterByBranch(ctx.teachers,branchId);
       return [
-        { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getManagedBranches(ctx)), required: true, resets: ['class_id', 'teacher_id'] },
-        { name: 'class_id', label: 'Class', type: 'select', options: classes.map(c => [c.id, c.name]), required: true },
-        { name: 'teacher_id', label: 'Teacher', type: 'select', options: teachers.map(t => [t.id, ctx.teacherLabel(t)]), required: true },
-        { name: 'subject', label: 'Subject', placeholder: 'e.g. Mathematics', required: true },
-        { name: 'classroom', label: 'Classroom', placeholder: 'e.g. Room 204' },
-        { name: 'starts_at', label: 'Starts at', type: 'datetime-local', required: true },
-        { name: 'ends_at', label: 'Ends at', type: 'datetime-local', required: true },
-        { name: 'status', label: 'Status', type: 'select', options: [['draft', 'Draft'], ['published', 'Published'], ['cancelled', 'Cancelled']] }
+        ...(!ctx.editingRecord?[{name:'branch_id',label:'Institution',type:'select',options:branchOpts(getManagedBranches(ctx)),required:true,resets:['class_id','teacher_id']}]:[]),
+        {name:'class_id',label:'Class',type:'select',options:classes.map(x=>[x.id,x.name]),required:true},
+        {name:'teacher_id',label:'Teacher',type:'select',options:teachers.map(x=>[x.id,ctx.teacherLabel(x)]),required:true},
+        {name:'subject',label:'Subject',placeholder:'e.g. Mathematics',required:true},{name:'classroom',label:'Classroom',placeholder:'e.g. Room 204'},
+        {name:'starts_at',label:'Starts at',type:'datetime-local',required:true},{name:'ends_at',label:'Ends at',type:'datetime-local',required:true},
+        {name:'status',label:'Status',type:'select',options:[['draft','Draft'],['published','Published'],['cancelled','Cancelled']]}
       ];
     },
-    submitData: async (values, ctx) => {
-      const start = new Date(values.starts_at);
-      const end = new Date(values.ends_at);
-      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
-        throw new Error('Choose a valid start and end time. The end must be after the start.');
-      }
-      try {
-        await insertRecord('timetable_entries', {
-          branch_id: values.branch_id,
-          class_id: values.class_id,
-          teacher_id: values.teacher_id,
-          subject: values.subject.trim(),
-          classroom: values.classroom?.trim() || null,
-          starts_at: start.toISOString(),
-          ends_at: end.toISOString(),
-          status: values.status || 'published',
-          created_by: ctx.userId
-        }, ctx.session);
-      } catch (error) {
-        const message = String(error?.message || '');
-        if (message.includes('timetable_teacher_no_overlap')) throw new Error('This teacher already has another class during the selected time.');
-        if (message.includes('timetable_class_no_overlap')) throw new Error('This class already has another timetable entry during the selected time.');
-        if (message.includes('timetable_classroom_no_overlap')) throw new Error('This classroom is already booked during the selected time.');
-        throw error;
-      }
+    submitData:async(v,ctx)=>{
+      const start=new Date(v.starts_at),end=new Date(v.ends_at);
+      if(Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<=start)throw new Error('Choose a valid start and end time. The end must be after the start.');
+      try{await insertRecord('timetable_entries',{branch_id:v.branch_id,class_id:v.class_id,teacher_id:v.teacher_id,subject:v.subject.trim(),classroom:v.classroom?.trim()||null,starts_at:start.toISOString(),ends_at:end.toISOString(),status:v.status||'published',created_by:ctx.userId},ctx.session);}
+      catch(error){const msg=String(error?.message||'');if(msg.includes('timetable_teacher_no_overlap'))throw new Error('This teacher already has another class during the selected time.');if(msg.includes('timetable_class_no_overlap'))throw new Error('This class already has another timetable entry during the selected time.');if(msg.includes('timetable_classroom_no_overlap'))throw new Error('This classroom is already booked during the selected time.');throw error;}
       return 'Timetable entry saved. Teacher, class and classroom availability were checked.';
-
+    },
+    updateData:async(v,ctx,r)=>{
+      const start=new Date(v.starts_at),end=new Date(v.ends_at);
+      if(Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<=start)throw new Error('Choose a valid start and end time. The end must be after the start.');
+      try{await updateRecord('timetable_entries',{id:'eq.'+r.id},{class_id:v.class_id,teacher_id:v.teacher_id,subject:v.subject.trim(),classroom:v.classroom?.trim()||null,starts_at:start.toISOString(),ends_at:end.toISOString(),status:v.status||'published'},ctx.session);}
+      catch(error){const msg=String(error?.message||'');if(msg.includes('timetable_teacher_no_overlap'))throw new Error('This teacher already has another class during the selected time.');if(msg.includes('timetable_class_no_overlap'))throw new Error('This class already has another timetable entry during the selected time.');if(msg.includes('timetable_classroom_no_overlap'))throw new Error('This classroom is already booked during the selected time.');throw error;}
+      return 'Timetable entry updated and availability rechecked.';
     }
   },
   'Attendance': {
@@ -516,34 +481,20 @@ const FORM_DEFS = {
     }
   },
   'Examinations': {
-    button: 'Add examination',
-    title: 'Create examination',
-    desc: 'Schedule an examination for an institution or division.',
-    submit: 'Save examination',
-    canAccess: ctx => ctx.canManageStudents,
-    defaults: ctx => ({ branch_id: ctx.defaultBranchId, division_id: '', name: '', exam_date: todayISO(), academic_year: String(new Date().getFullYear()), status: 'draft' }),
-    fields: (values, ctx) => {
-      const divs = filterByBranch(ctx.divisions, values.branch_id);
+    button:'Add examination', title:'Create examination', editTitle:'Edit examination', editSubmit:'Save examination changes',
+    desc:'Schedule an examination for an institution or division.', submit:'Save examination', canAccess:ctx=>ctx.canManageStudents,
+    defaults:ctx=>({branch_id:ctx.defaultBranchId,division_id:'',name:'',exam_date:todayISO(),academic_year:String(new Date().getFullYear()),status:'draft'}),
+    fields:(v,ctx)=>{
+      const divs=filterByBranch(ctx.divisions,v.branch_id||ctx.defaultBranchId);
       return [
-        { name: 'name', label: 'Exam title', placeholder: 'e.g. Term 1 Assessment', required: true },
-        { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getManagedBranches(ctx)), required: true, resets: ['division_id'] },
-        ...(divs.length ? [{ name: 'division_id', label: 'Division', type: 'select', options: divs.map(d => [d.id, d.name]) }] : []),
-        { name: 'exam_date', label: 'Exam date', type: 'date' },
-        { name: 'academic_year', label: 'Academic year', type: 'number', placeholder: '2026' },
-        { name: 'status', label: 'Status', type: 'select', options: [['draft', 'Draft'], ['published', 'Published'], ['completed', 'Completed']] }
+        ...(!ctx.editingRecord?[{name:'branch_id',label:'Institution',type:'select',options:branchOpts(getManagedBranches(ctx)),required:true,resets:['division_id']}]:[]),
+        {name:'name',label:'Exam title',placeholder:'e.g. Term 1 Assessment',required:true},
+        ...(divs.length?[{name:'division_id',label:'Division',type:'select',options:[['','All divisions'],...divs.map(d=>[d.id,d.name])]}]:[]),
+        {name:'exam_date',label:'Exam date',type:'date'},{name:'academic_year',label:'Academic year',type:'number',placeholder:'2026'}
       ];
     },
-    submitData: async (values, ctx) => {
-      await insertRecord('examinations', {
-        branch_id: values.branch_id,
-        name: values.name.trim(),
-        exam_date: values.exam_date || null,
-        academic_year: values.academic_year ? Number(values.academic_year) : null,
-        status: values.status || 'draft',
-        ...(values.division_id ? { division_id: values.division_id } : {})
-      }, ctx.session);
-      return 'Examination created.';
-    }
+    submitData:async(v,ctx)=>{await insertRecord('examinations',{branch_id:v.branch_id,name:v.name.trim(),exam_date:v.exam_date||null,academic_year:v.academic_year?Number(v.academic_year):null,status:v.status||'draft',division_id:v.division_id||null},ctx.session);return 'Examination created.';},
+    updateData:async(v,ctx,r)=>{await updateRecord('examinations',{id:'eq.'+r.id},{name:v.name.trim(),exam_date:v.exam_date||null,academic_year:v.academic_year?Number(v.academic_year):null,division_id:v.division_id||null},ctx.session);return 'Examination details updated.';}
   },
   'Examination Marks': {
     button: 'Enter marks',
@@ -583,6 +534,35 @@ const FORM_DEFS = {
         ...(exam?.status === 'published' ? { published_at: new Date().toISOString() } : {})
       }, ctx.session);
       return 'Examination marks saved.';
+    }
+  },
+  'Fee Structures': {
+    button:'Add fee structure', title:'Create fee structure', editTitle:'Edit fee structure', editSubmit:'Save fee structure',
+    desc:'Configure institutional fee tariffs by division or course and effective dates.', submit:'Save fee structure', canAccess:ctx=>ctx.canManageFinance,
+    defaults:ctx=>({branch_id:ctx.defaultBranchId,division_id:'',course_id:'',fee_name:'',amount:'',effective_from:todayISO(),effective_to:'',is_active:'true'}),
+    fields:(v,ctx)=>{
+      const branchId=v.branch_id||ctx.defaultBranchId,divisions=filterByBranch(ctx.divisions,branchId),courses=filterByBranch(ctx.courses,branchId);
+      return [
+        ...(!ctx.editingRecord?[{name:'branch_id',label:'Institution',type:'select',options:branchOpts(getFinanceBranches(ctx)),required:true,resets:['division_id','course_id']}]:[]),
+        {name:'fee_name',label:'Fee name',placeholder:'e.g. Term tuition fee',required:true},
+        {name:'division_id',label:'Division',type:'select',options:[['','All divisions'],...divisions.map(d=>[d.id,d.name])]},
+        {name:'course_id',label:'Course',type:'select',options:[['','All courses'],...courses.map(x=>[x.id,x.name])]},
+        {name:'amount',label:'Amount (LKR)',type:'number',required:true},
+        {name:'effective_from',label:'Effective from',type:'date',required:true},{name:'effective_to',label:'Effective to (optional)',type:'date'},
+        {name:'is_active',label:'Status',type:'select',options:[['true','Active'],['false','Inactive']]}
+      ];
+    },
+    submitData:async(v,ctx)=>{
+      if(Number(v.amount)<0)throw new Error('Fee amount cannot be negative.');
+      if(v.effective_to&&v.effective_to<v.effective_from)throw new Error('Effective-to date must be on or after effective-from date.');
+      await insertRecord('fee_structures',{branch_id:v.branch_id,fee_name:v.fee_name.trim(),division_id:v.division_id||null,course_id:v.course_id||null,amount:Number(v.amount),currency:'LKR',effective_from:v.effective_from,effective_to:v.effective_to||null,is_active:v.is_active!=='false',created_by:ctx.userId},ctx.session);
+      return 'Fee structure saved.';
+    },
+    updateData:async(v,ctx,r)=>{
+      if(Number(v.amount)<0)throw new Error('Fee amount cannot be negative.');
+      if(v.effective_to&&v.effective_to<v.effective_from)throw new Error('Effective-to date must be on or after effective-from date.');
+      await updateRecord('fee_structures',{id:'eq.'+r.id},{fee_name:v.fee_name.trim(),division_id:v.division_id||null,course_id:v.course_id||null,amount:Number(v.amount),effective_from:v.effective_from,effective_to:v.effective_to||null,is_active:v.is_active!=='false'},ctx.session);
+      return 'Fee structure updated.';
     }
   },
   'Fees & Payments': {
@@ -754,6 +734,7 @@ const FORM_DEFS = {
 function mapRows(page, records, lookups) {
   const branchNames = Object.fromEntries(lookups.branches.map(b => [b.id, b.name]));
   const divisionNames = Object.fromEntries(lookups.divisions.map(d => [d.id, d.name]));
+  const courseNames = Object.fromEntries(lookups.courses.map(c => [c.id, c.name]));
   const studentNames = Object.fromEntries(lookups.students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]));
   const classNames = Object.fromEntries(lookups.classes.map(c => [c.id, c.name]));
   const profileNames = Object.fromEntries(lookups.profiles.map(p => [p.id, p.full_name]));
@@ -766,6 +747,7 @@ function mapRows(page, records, lookups) {
     if (page === 'Teachers') return [r.employee_number, profileNames[r.user_id] || r.user_id, branchName, r.qualifications || '—', formatRole(r.employment_status)];
     if (page === 'Courses & Divisions') return [r.course_code || '—', r.name, branchName, divisionName, r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Examinations') return [r.name, branchName, divisionName, formatDate(r.exam_date), formatRole(r.status)];
+    if (page === 'Fee Structures') return [r.fee_name, branchName, [divisionNames[r.division_id], courseNames[r.course_id]].filter(Boolean).join(' · ') || 'General', 'Rs. ' + r.amount, formatDate(r.effective_from), r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Fees & Payments' && !r.receipt_number) return [r.fee_account_id || r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + (r.balance ?? r.amount_due), formatDate(r.due_date)];
     if (page === 'Fees & Payments') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatRole(r.payment_method)];
     if (page === 'Financial Reports') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatDate(r.paid_at)];
@@ -1436,7 +1418,13 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       return;
     }
     setEditingRecord(record);
-    setFormValues(record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx));
+    const initialValues = record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx);
+    if (record && key === 'Timetable') {
+      const toLocalDateTime = value => { if (!value) return ''; const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+      initialValues.starts_at = toLocalDateTime(record.starts_at);
+      initialValues.ends_at = toLocalDateTime(record.ends_at);
+    }
+    setFormValues(initialValues);
     setActiveFormKey(key);
   };
 
@@ -1477,6 +1465,15 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     const actions = [];
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
     if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
+    if (page === 'Courses & Divisions' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Courses & Divisions' });
+    if (page === 'Classes' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Classes' });
+    if (page === 'Timetable' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Timetable' });
+    if (page === 'Examinations' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Examinations' });
+    if (page === 'Fee Structures' && ctx.canManageFinance) {
+      actions.push({ label: 'Edit', tone: '', form: 'Fee Structures' });
+      const nextActive = !raw.is_active;
+      actions.push({ label: nextActive ? 'Activate' : 'Deactivate', tone: nextActive ? 'approve' : 'reject', table: 'fee_structures', patch: { is_active: nextActive }, msg: nextActive ? 'Fee structure activated.' : 'Fee structure deactivated.' });
+    }
     if (page === 'Users & Roles' && (ctx.isDirector || ctx.canManageStudents) && raw.user_id !== ctx.userId) {
       const canManageMembership = ctx.isDirector || ['teacher', 'student', 'parent'].includes(raw.role);
       if (canManageMembership) {
