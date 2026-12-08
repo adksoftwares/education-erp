@@ -4,7 +4,7 @@ import {
   X, RefreshCw, ShieldCheck, Settings, CircleHelp, UserPlus, Upload
 } from 'lucide-react';
 import {
-  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser
+  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser, rpc, listInstitutionDocuments, uploadInstitutionDocument, downloadInstitutionDocument
 } from './supabase.js';
 import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 
@@ -16,6 +16,8 @@ const MODULES = {
   'Fees & Payments': { title: 'Fees & payments', desc: 'Fee structures, student balances and payment receipts.', table: 'payments' },
   'Timetable': { title: 'Timetable planner', desc: 'Class schedules and teaching assignments.', table: 'timetable_entries' },
   'Attendance': { title: 'Attendance register', desc: 'Submitted attendance and correction workflows.', table: 'attendance_records', order: 'submitted_at.desc' },
+  'Attendance Corrections': { title: 'Attendance correction approvals', desc: 'Review teacher requests and apply approved corrections to the attendance ledger.', table: 'attendance_correction_requests' },
+  'Class Delivery': { title: 'Class delivery & approvals', desc: 'Teacher lesson completion submissions and manager approval.', table: 'teacher_class_records' },
   'Teacher Payroll': { title: 'Teacher payroll', desc: 'Approved class-based earnings and salary statements.', table: 'salary_statements' },
   'Financial Reports': { title: 'Financial reports', desc: 'Branch-separated collections, arrears and payroll summaries.', table: 'payments' },
   'Approvals': { title: 'Approval centre', desc: 'Review branch requests and authorization workflows.', table: 'approval_requests' },
@@ -38,6 +40,8 @@ const COLUMNS = {
   'Fees & Payments': ['Receipt / Fee', 'Student', 'Description / Branch', 'Amount', 'Due / Method'],
   'Timetable': ['Subject', 'Class', 'Teacher', 'Starts', 'Ends'],
   'Attendance': ['Student', 'Class', 'Date', 'Status', 'Marked by'],
+  'Attendance Corrections': ['Attendance record', 'Requested by', 'Requested status', 'Reason', 'Request status'],
+  'Class Delivery': ['Teacher', 'Class', 'Date', 'Status', 'Approved by'],
   'Teacher Payroll': ['Teacher', 'Period', 'Completed classes', 'Gross amount', 'Status'],
   'Financial Reports': ['Receipt', 'Student', 'Branch', 'Amount', 'Paid at'],
   'Approvals': ['Request type', 'Branch', 'Requested by', 'Submitted', 'Status'],
@@ -48,15 +52,16 @@ const COLUMNS = {
 };
 
 const PAGE_ACTIONS = {
-  'Students': ['Students', 'Enrolments'],
-  'Teachers': ['Teachers'],
+  'Students': ['Students', 'Enrolments', 'Link Student Account', 'Link Parent Account'],
+  'Teachers': ['Teachers', 'Assign Classes'],
   'Courses & Divisions': ['Courses & Divisions', 'Classes'],
   'Timetable': ['Timetable', 'Classes'],
   'Attendance': ['Attendance', 'Attendance Correction'],
   'Examinations': ['Examinations', 'Examination Marks'],
   'Fees & Payments': ['Fees & Payments', 'Fee Account'],
   'Financial Reports': ['Fees & Payments', 'Fee Account'],
-  'Teacher Payroll': ['Teacher Payroll'],
+  'Teacher Payroll': ['Teacher Payroll', 'Generate Payroll', 'Class Rates'],
+  'Class Delivery': ['Record Class Delivery'],
   'Approvals': ['Approvals'],
   'Users & Roles': ['Users & Roles']
 };
@@ -107,6 +112,90 @@ function filterByBranch(list, branchId) {
 }
 
 const FORM_DEFS = {
+  'Link Student Account': {
+    button:'Link student login', secondary:true, title:'Link student account',
+    desc:'Connect an existing Student login to a student record.', submit:'Link account',
+    canAccess:ctx=>ctx.canManageStudents, defaults:()=>({student_id:'',user_id:''}),
+    fields:(v,ctx)=>[
+      {name:'student_id',label:'Student',type:'select',options:ctx.students.map(s=>[s.id,s.student_number+' · '+s.full_name]),required:true},
+      {name:'user_id',label:'Student login',type:'select',options:ctx.branchMemberships.filter(m=>m.role==='student'&&m.is_active).map(m=>[m.user_id,ctx.profiles.find(p=>p.id===m.user_id)?.full_name||m.user_id]),required:true}
+    ],
+    submitData:async(v,ctx)=>{
+      const student=ctx.students.find(s=>s.id===v.student_id);
+      const membership=ctx.branchMemberships.find(m=>m.user_id===v.user_id&&m.role==='student'&&m.branch_id===student?.branch_id&&m.is_active);
+      if(!student||!membership)throw new Error('Choose a Student account from the same institution.');
+      await updateRecord('students',{id:'eq.'+v.student_id},{linked_user_id:v.user_id},ctx.session);
+      return 'Student login linked successfully.';
+    }
+  },
+  'Link Parent Account': {
+    button:'Link parent login', secondary:true, title:'Link parent to student',
+    desc:'Connect a Parent login with their child’s student record.', submit:'Link parent',
+    canAccess:ctx=>ctx.canManageStudents, defaults:()=>({student_id:'',user_id:'',relationship:'Parent / Guardian'}),
+    fields:(v,ctx)=>[
+      {name:'student_id',label:'Student',type:'select',options:ctx.students.map(s=>[s.id,s.student_number+' · '+s.full_name]),required:true},
+      {name:'user_id',label:'Parent login',type:'select',options:ctx.branchMemberships.filter(m=>m.role==='parent'&&m.is_active).map(m=>[m.user_id,ctx.profiles.find(p=>p.id===m.user_id)?.full_name||m.user_id]),required:true},
+      {name:'relationship',label:'Relationship',placeholder:'Parent / Guardian'}
+    ],
+    submitData:async(v,ctx)=>{
+      const student=ctx.students.find(s=>s.id===v.student_id);
+      const membership=ctx.branchMemberships.find(m=>m.user_id===v.user_id&&m.role==='parent'&&m.branch_id===student?.branch_id&&m.is_active);
+      if(!student||!membership)throw new Error('Choose a Parent account from the same institution.');
+      await insertRecord('parent_student_links',{student_id:v.student_id,parent_user_id:v.user_id,relationship:v.relationship||'Parent / Guardian',is_verified:true},ctx.session);
+      return 'Parent account linked and verified.';
+    }
+  },
+  'Assign Classes': {
+    button:'Assign teacher to class', secondary:true, title:'Teacher class assignment',
+    desc:'Grant a teacher access only to assigned classes.', submit:'Save assignment',
+    canAccess:ctx=>ctx.canManageStudents, defaults:ctx=>({branch_id:ctx.defaultBranchId,teacher_id:'',class_id:'',subject:''}),
+    fields:(v,ctx)=>[
+      {name:'branch_id',label:'Institution',type:'select',options:branchOpts(getManagedBranches(ctx)),required:true,resets:['teacher_id','class_id']},
+      {name:'teacher_id',label:'Teacher',type:'select',options:filterByBranch(ctx.teachers,v.branch_id).map(t=>[t.id,ctx.teacherLabel(t)]),required:true},
+      {name:'class_id',label:'Class',type:'select',options:filterByBranch(ctx.classes,v.branch_id).map(x=>[x.id,x.name]),required:true},
+      {name:'subject',label:'Subject (optional)',placeholder:'e.g. Mathematics'}
+    ],
+    submitData:async(v,ctx)=>{await insertRecord('teacher_class_assignments',{branch_id:v.branch_id,teacher_id:v.teacher_id,class_id:v.class_id,subject:v.subject?.trim()||null,assigned_by:ctx.userId},ctx.session);return 'Teacher class access assigned.';}
+  },
+  'Record Class Delivery': {
+    button:'Submit completed class', title:'Submit class delivery',
+    desc:'Teachers submit lessons for manager approval before payroll.', submit:'Submit for approval',
+    canAccess:ctx=>ctx.canManageStudents||ctx.isTeacher,
+    defaults:ctx=>({branch_id:ctx.defaultBranchId,teacher_id:ctx.teachers.find(t=>t.user_id===ctx.userId)?.id||'',class_id:'',class_date:todayISO()}),
+    fields:(v,ctx)=>[
+      {name:'branch_id',label:'Institution',type:'select',options:branchOpts(ctx.isDirector?ctx.branches:getAllUserBranches(ctx)),required:true},
+      ...(!ctx.isTeacher?[{name:'teacher_id',label:'Teacher',type:'select',options:filterByBranch(ctx.teachers,v.branch_id).map(t=>[t.id,ctx.teacherLabel(t)]),required:true}]:[]),
+      {name:'class_id',label:'Class',type:'select',options:filterByBranch(ctx.classes,v.branch_id).map(x=>[x.id,x.name]),required:true},
+      {name:'class_date',label:'Class date',type:'date',required:true}
+    ],
+    submitData:async(v,ctx)=>{const tid=ctx.isTeacher?ctx.teachers.find(t=>t.user_id===ctx.userId)?.id:v.teacher_id;if(!tid)throw new Error('Your teacher profile is not linked yet.');await insertRecord('teacher_class_records',{branch_id:v.branch_id,teacher_id:tid,class_id:v.class_id,class_date:v.class_date,status:'pending_approval'},ctx.session);return 'Class delivery submitted for manager approval.';}
+  },
+  'Class Rates': {
+    button:'Set class rate', secondary:true, title:'Teacher class rate',
+    desc:'Set per-lesson rates and effective dates for automatic payroll.', submit:'Save class rate',
+    canAccess:ctx=>ctx.canManageStudents, defaults:ctx=>({branch_id:ctx.defaultBranchId,teacher_id:'',class_id:'',rate_per_class:'',effective_from:todayISO(),effective_to:''}),
+    fields:(v,ctx)=>[
+      {name:'branch_id',label:'Institution',type:'select',options:branchOpts(getManagedBranches(ctx)),required:true},
+      {name:'teacher_id',label:'Teacher',type:'select',options:filterByBranch(ctx.teachers,v.branch_id).map(t=>[t.id,ctx.teacherLabel(t)]),required:true},
+      {name:'class_id',label:'Class (optional)',type:'select',options:[['','All classes'],...filterByBranch(ctx.classes,v.branch_id).map(x=>[x.id,x.name])]},
+      {name:'rate_per_class',label:'Rate per completed class (LKR)',type:'number',required:true},
+      {name:'effective_from',label:'Effective from',type:'date',required:true},
+      {name:'effective_to',label:'Effective to (optional)',type:'date'}
+    ],
+    submitData:async(v,ctx)=>{await insertRecord('teacher_class_rates',{branch_id:v.branch_id,teacher_id:v.teacher_id,class_id:v.class_id||null,rate_per_class:Number(v.rate_per_class),effective_from:v.effective_from,effective_to:v.effective_to||null},ctx.session);return 'Teacher class rate saved.';}
+  },
+  'Generate Payroll': {
+    button:'Generate salary statement', secondary:true, title:'Generate teacher payroll',
+    desc:'Calculate earnings from approved completed lessons and effective rates.', submit:'Calculate payroll',
+    canAccess:ctx=>ctx.canManageStudents, defaults:()=>({teacher_id:'',period_start:todayISO().slice(0,7)+'-01',period_end:todayISO()}),
+    fields:(v,ctx)=>[
+      {name:'teacher_id',label:'Teacher',type:'select',options:ctx.teachers.map(t=>[t.id,ctx.teacherLabel(t)]),required:true},
+      {name:'period_start',label:'Period start',type:'date',required:true},
+      {name:'period_end',label:'Period end',type:'date',required:true}
+    ],
+    submitData:async(v,ctx)=>{await rpc('generate_teacher_salary_statement',{p_teacher_id:v.teacher_id,p_period_start:v.period_start,p_period_end:v.period_end},ctx.session);return 'Payroll calculated from approved lessons and saved as a draft.';}
+  },
+
   'Students': {
     button: 'Register student',
     title: 'Register student',
@@ -435,12 +524,13 @@ const FORM_DEFS = {
     desc: 'Payments are append-only ledger entries scoped to the student institution.',
     submit: 'Save payment',
     canAccess: ctx => ctx.canManageFinance,
-    defaults: ctx => ({ branch_id: ctx.defaultBranchId, student_id: '', receipt_number: '', amount: '', payment_method: 'cash', notes: '' }),
+    defaults: ctx => ({ branch_id: ctx.defaultBranchId, student_id: '', fee_account_id: '', receipt_number: '', amount: '', payment_method: 'cash', notes: '' }),
     fields: (values, ctx) => {
       const students = filterByBranch(ctx.students, values.branch_id);
       return [
         { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getFinanceBranches(ctx)), required: true, resets: ['student_id'] },
-        { name: 'student_id', label: 'Student', type: 'select', options: students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]), required: true },
+        { name: 'student_id', label: 'Student', type: 'select', options: students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]), required: true, resets: ['fee_account_id'] },
+        { name: 'fee_account_id', label: 'Fee item (optional)', type: 'select', options: [['','Unallocated payment'],...ctx.feeAccounts.filter(a=>a.branch_id===values.branch_id&&a.student_id===values.student_id).map(a=>[a.id,`${a.description} · Rs. ${a.amount_due}`])] },
         { name: 'receipt_number', label: 'Receipt number', placeholder: 'e.g. GS-1049', required: true },
         { name: 'amount', label: 'Amount (LKR)', type: 'number', placeholder: 'e.g. 15000', required: true },
         { name: 'payment_method', label: 'Method', type: 'select', options: [['cash', 'Cash'], ['bank_transfer', 'Bank Transfer'], ['card', 'Card'], ['online', 'Online'], ['other', 'Other']] },
@@ -452,6 +542,7 @@ const FORM_DEFS = {
       await insertRecord('payments', {
         branch_id: values.branch_id,
         student_id: values.student_id,
+        ...(values.fee_account_id ? { fee_account_id: values.fee_account_id } : {}),
         receipt_number: values.receipt_number.trim(),
         amount: Number(values.amount),
         payment_method: values.payment_method || 'cash',
@@ -566,23 +657,19 @@ const FORM_DEFS = {
     title: 'Create an individual account',
     desc: 'Send a secure sign-in invitation and assign one institution and role.',
     submit: 'Create account & send invitation',
-    canAccess: ctx => ctx.isDirector,
-    defaults: ctx => ({ full_name: '', email: '', branch_id: ctx.defaultBranchId, role: 'branch_manager' }),
+    canAccess: ctx => ctx.isDirector || ctx.canManageStudents,
+    defaults: ctx => ({ full_name: '', email: '', branch_id: ctx.defaultBranchId, role: ctx.isDirector ? 'branch_manager' : 'teacher' }),
     fields: (_values, ctx) => [
       { name: 'full_name', label: 'Full name', placeholder: 'Staff or user full name', required: true },
       { name: 'email', label: 'Email address', type: 'email', placeholder: 'name@example.com', required: true },
-      { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(ctx.branches), required: true },
+      { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(ctx.isDirector ? ctx.branches : getManagedBranches(ctx)), required: true },
       {
         name: 'role',
         label: 'Account role',
         type: 'select',
-        options: [
-          ['branch_manager', 'Manager'],
-          ['accountant', 'Accountant (Good Shepherd)'],
-          ['teacher', 'Teacher'],
-          ['student', 'Student'],
-          ['parent', 'Parent']
-        ],
+        options: ctx.isDirector ? [
+          ['branch_manager', 'Manager'], ['accountant', 'Accountant (Good Shepherd)'], ['teacher', 'Teacher'], ['student', 'Student'], ['parent', 'Parent']
+        ] : [['teacher','Teacher'],['student','Student'],['parent','Parent']],
         required: true
       }
     ],
@@ -613,12 +700,14 @@ function mapRows(page, records, lookups) {
     if (page === 'Teachers') return [r.employee_number, profileNames[r.user_id] || r.user_id, branchName, r.qualifications || '—', formatRole(r.employment_status)];
     if (page === 'Courses & Divisions') return [r.course_code || '—', r.name, branchName, divisionName, r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Examinations') return [r.name, branchName, divisionName, formatDate(r.exam_date), formatRole(r.status)];
-    if (page === 'Fees & Payments' && !r.receipt_number) return [r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + r.amount_due, formatDate(r.due_date)];
+    if (page === 'Fees & Payments' && !r.receipt_number) return [r.fee_account_id || r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + (r.balance ?? r.amount_due), formatDate(r.due_date)];
     if (page === 'Fees & Payments') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatRole(r.payment_method)];
     if (page === 'Financial Reports') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatDate(r.paid_at)];
     if (page === 'Timetable') return [r.subject, classNames[r.class_id] || r.class_id, teacherNames[r.teacher_id] || r.teacher_id, formatDateTime(r.starts_at), formatDateTime(r.ends_at)];
     if (page === 'Attendance') return [studentNames[r.student_id] || r.student_id, classNames[r.class_id] || r.class_id, formatDate(r.attendance_date), formatRole(r.status), profileNames[r.marked_by] || r.marked_by];
     if (page === 'Teacher Payroll') return [teacherNames[r.teacher_id] || r.teacher_id, `${r.period_start} – ${r.period_end}`, r.completed_classes, 'Rs. ' + r.gross_amount, formatRole(r.status)];
+    if (page === 'Class Delivery') return [teacherNames[r.teacher_id] || r.teacher_id, classNames[r.class_id] || r.class_id, formatDate(r.class_date), formatRole(r.status), profileNames[r.approved_by] || '—'];
+    if (page === 'Attendance Corrections') return [r.attendance_record_id, profileNames[r.requested_by] || r.requested_by, formatRole(r.requested_status), r.reason, formatRole(r.status)];
     if (page === 'Approvals') return [formatRole(r.request_type), branchName, profileNames[r.requested_by] || r.requested_by, formatDate(r.created_at), formatRole(r.status)];
     if (page === 'Notifications') return [r.title, r.body, profileNames[r.recipient_user_id] || r.recipient_user_id, formatDate(r.created_at), r.read_at ? 'Read' : 'Unread'];
     if (page === 'Audit Trail') return [r.action, r.table_name, r.record_id || '—', profileNames[r.actor_user_id] || r.actor_user_id || '—', formatDate(r.created_at)];
@@ -687,6 +776,8 @@ function DocumentsWorkspace({ branch, session, profile, go, onDataChange }) {
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [storedDocuments, setStoredDocuments] = useState([]);
+  const [documentBusy, setDocumentBusy] = useState(false);
 
   useEffect(() => {
     if (!session) return;
@@ -709,6 +800,22 @@ function DocumentsWorkspace({ branch, session, profile, go, onDataChange }) {
     if (profile?.system_role === 'director') return branches;
     return branches.filter(b => (profile?.memberships || []).some(m => m.branch_id === b.id && m.role === 'branch_manager'));
   }, [branches, profile]);
+
+  useEffect(() => {
+    if (!session || !targetBranchId) { setStoredDocuments([]); return; }
+    listInstitutionDocuments(targetBranchId,session).then(setStoredDocuments).catch(e=>setNotice({tone:'warn',text:e.message||'Unable to load documents.'}));
+  },[session,targetBranchId]);
+  const handleDocumentUpload = async e => {
+    const file=e.target.files?.[0]; if(!file||!targetBranchId)return;
+    setDocumentBusy(true);setNotice(null);
+    try { await uploadInstitutionDocument(targetBranchId,file,session); setStoredDocuments(await listInstitutionDocuments(targetBranchId,session)); setNotice({tone:'success',text:'Document uploaded securely to the selected institution.'}); }
+    catch(err) { setNotice({tone:'warn',text:err.message||'Document upload failed.'}); }
+    finally { setDocumentBusy(false);e.target.value=''; }
+  };
+  const handleDocumentDownload = async doc => {
+    try { const blob=await downloadInstitutionDocument(targetBranchId+'/'+doc.name,session); const url=window.URL.createObjectURL(blob); const a=document.createElement('a');a.href=url;a.download=doc.name;a.click();window.URL.revokeObjectURL(url); }
+    catch(err) { setNotice({tone:'warn',text:err.message||'Document download failed.'}); }
+  };
 
   const branchDivisions = useMemo(
     () => divisions.filter(d => d.branch_id === targetBranchId),
@@ -879,6 +986,19 @@ function DocumentsWorkspace({ branch, session, profile, go, onDataChange }) {
             >
               <Upload size={15} /> {busy ? 'Importing…' : `Import ${readyRows.length} Ready`}
             </button>
+          </div>
+        </section>
+      )}
+
+      {allowedBranches.length > 0 && (
+        <section className="panel compact">
+          <div className="panel-head"><div><h3>Secure institution document library</h3><p>Private institution files: PDF, images, CSV and Office documents up to 20 MB.</p></div></div>
+          <div className="management-form">
+            <label>Upload document<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.docx,.xlsx" onChange={handleDocumentUpload} disabled={documentBusy}/></label>
+            <span>{documentBusy ? 'Uploading securely…' : 'Only authorized branch managers can upload or view files.'}</span>
+          </div>
+          <div className="info-list">
+            {storedDocuments.length ? storedDocuments.map(doc => <div key={doc.name}><span>{doc.name}</span><button className="secondary small" onClick={() => handleDocumentDownload(doc)}>Download</button></div>) : <div><span>No documents uploaded for this institution yet.</span></div>}
           </div>
         </section>
       )}
@@ -1134,12 +1254,12 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const meta = MODULES[page] || MODULES['Users & Roles'];
   const accountRole = profile?.system_role === 'director' ? 'director' : (profile?.memberships?.[0]?.role || 'student');
   const isFamilyFeeView = page === 'Fees & Payments' && (accountRole === 'student' || accountRole === 'parent');
-  const recordsTable = isFamilyFeeView ? 'student_fee_accounts' : meta.table;
+  const recordsTable = isFamilyFeeView ? 'student_fee_balances' : meta.table;
   const recordsSelect = isFamilyFeeView ? '*' : (meta.select || '*');
 
   const [rows, setRows] = useState([]);
   const [rawRecords, setRawRecords] = useState([]);
-  const [lookups, setLookups] = useState({ branches: [], divisions: [], students: [], teachers: [], classes: [], courses: [], examinations: [], profiles: [] });
+  const [lookups, setLookups] = useState({ branches: [], divisions: [], students: [], teachers: [], classes: [], courses: [], examinations: [], profiles: [], branchMemberships: [], feeAccounts: [] });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rowBusyKey, setRowBusyKey] = useState('');
@@ -1190,7 +1310,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     setLoading(true);
     setError('');
     try {
-      const [branches, divisions, students, teachers, classes, courses, examinations, profiles] = await Promise.all([
+      const [branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships, feeAccounts] = await Promise.all([
         getBranches(session),
         listRecords('divisions', session, { select: 'id,branch_id,code,name', order: 'name.asc', limit: 50 }).catch(() => []),
         listRecords('students', session, { select: 'id,branch_id,student_number,full_name', order: 'full_name.asc', limit: 500 }).catch(() => []),
@@ -1198,14 +1318,16 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
         listRecords('classes', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
         listRecords('courses', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
         listRecords('examinations', session, { select: 'id,branch_id,name,status', order: 'created_at.desc', limit: 200 }).catch(() => []),
-        listRecords('profiles', session, { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }).catch(() => [])
+        listRecords('profiles', session, { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }).catch(() => []),
+        listRecords('branch_memberships', session, { select: 'id,user_id,branch_id,role,is_active', filters: {}, limit: 1000 }).catch(() => []),
+        listRecords('student_fee_accounts', session, { select: 'id,branch_id,student_id,description,amount_due', limit: 1000 }).catch(() => [])
       ]);
       const profileById = Object.fromEntries(profiles.map(p => [p.id, p.full_name]));
       const nextLookups = {
         branches, divisions, students, teachers, classes, courses, examinations, profiles,
         teacherLabel: t => (profileById[t.user_id] ? `${t.employee_number} · ${profileById[t.user_id]}` : t.employee_number)
       };
-      setLookups({ branches, divisions, students, teachers, classes, courses, examinations, profiles });
+      setLookups({ branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships, feeAccounts });
       const selected = branches.find(x => x.name === branch);
       const filters = {};
       if (selected && recordsTable !== 'branches' && recordsTable !== 'notifications') {
@@ -1280,13 +1402,23 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const getRowActions = raw => {
     if (!raw?.id) return [];
     const actions = [];
-    if (page === 'Approvals' && ctx.canManageStudents && raw.status === 'pending') {
+    if (page === 'Attendance Corrections' && ctx.canManageStudents && raw.status === 'pending') {
+      actions.push(
+        {label:'Approve & apply',tone:'approve',rpc:'review_attendance_correction',rpcArgs:{p_request_id:raw.id,p_decision:'approved'},msg:'Attendance correction approved and applied.'},
+        {label:'Reject',tone:'reject',rpc:'review_attendance_correction',rpcArgs:{p_request_id:raw.id,p_decision:'rejected'},msg:'Attendance correction rejected.'}
+      );
+    } else if (page === 'Class Delivery' && ctx.canManageStudents && raw.status === 'pending_approval') {
+      actions.push(
+        { label: 'Approve lesson', tone: 'approve', table: 'teacher_class_records', patch: { status: 'completed', approved_by: ctx.userId, approved_at: new Date().toISOString() }, msg: 'Completed class approved for payroll.' },
+        { label: 'Reject lesson', tone: 'reject', table: 'teacher_class_records', patch: { status: 'not_conducted', approved_by: ctx.userId, approved_at: new Date().toISOString() }, msg: 'Class delivery rejected.' }
+      );
+    } else if (page === 'Approvals' && ctx.canManageStudents && raw.status === 'pending') {
       actions.push(
         { label: 'Approve', tone: 'approve', table: 'approval_requests', patch: { status: 'approved', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Approval request approved.' },
         { label: 'Reject', tone: 'reject', table: 'approval_requests', patch: { status: 'rejected', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Approval request rejected.' }
       );
     } else if (page === 'Teacher Payroll' && ctx.canManageStudents) {
-      if (raw.status === 'draft') actions.push({ label: 'Approve', tone: 'approve', table: 'salary_statements', patch: { status: 'manager_approved' }, msg: 'Salary statement manager-approved.' });
+      if (raw.status === 'draft') actions.push({ label: 'Approve', tone: 'approve', table: 'salary_statements', patch: { status: 'manager_approved', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Salary statement manager-approved.' });
       if (raw.status === 'manager_approved' && ctx.isDirector) actions.push({ label: 'Authorize', tone: 'approve', table: 'salary_statements', patch: { status: 'director_authorized', authorized_by: ctx.userId }, msg: 'Salary statement authorized by Director.' });
       if (raw.status === 'director_authorized' && ctx.isDirector) actions.push({ label: 'Mark Paid', tone: 'approve', table: 'salary_statements', patch: { status: 'paid' }, msg: 'Salary statement marked paid.' });
     } else if (page === 'Examinations' && ctx.canManageStudents) {
@@ -1313,7 +1445,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     const key = `${raw.id}:${act.label}`;
     setRowBusyKey(key);
     try {
-      const updatedRes = await updateRecord(act.table, { id: `eq.${raw.id}` }, act.patch, ctx.session);
+      const updatedRes = act.rpc ? await rpc(act.rpc, act.rpcArgs, ctx.session) : await updateRecord(act.table, { id: `eq.${raw.id}` }, act.patch, ctx.session);
       const updated = Array.isArray(updatedRes) ? updatedRes[0] : updatedRes;
       if (updated?.id) {
         const nextRecords = rawRecords.map(item => (item.id === updated.id ? { ...item, ...updated } : item));
