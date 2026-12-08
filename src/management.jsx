@@ -571,7 +571,7 @@ const FORM_DEFS = {
     fields: (_values, ctx) => [
       { name: 'full_name', label: 'Full name', placeholder: 'Staff or user full name', required: true },
       { name: 'email', label: 'Email address', type: 'email', placeholder: 'name@example.com', required: true },
-      { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(ctx.branches), required: true },
+      { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(ctx.isDirector ? ctx.branches : getManagedBranches(ctx)), required: true },
       {
         name: 'role',
         label: 'Account role',
