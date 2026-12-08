@@ -12,7 +12,7 @@ import { ManagementWorkspace } from './management.jsx';
 import { RoleDashboard } from './role-dashboard.jsx';
 import {
   signIn, restoreSession, signOut, getWorkspaceProfile,
-  setAccountPassword, getBranches, listRecords, hasSavedSession
+  setAccountPassword, getBranches, listRecords, hasSavedSession, getCachedWorkspace
 } from './supabase.js';
 
 const DEFAULT_BRANCHES = ['All branches', 'Good Shepherd International School', 'Victorian Academy'];
@@ -92,19 +92,20 @@ function buildMonthlySeries(payments, branches, monthsCount) {
 }
 
 function App() {
+  const initial = useMemo(() => getCachedWorkspace(), []);
   const [page, setPage] = useState('Dashboard');
-  const [branch, setBranch] = useState(DEFAULT_BRANCHES[0]);
+  const [branch, setBranch] = useState(() => initial?.profile?.memberships?.[0]?.branches?.name || DEFAULT_BRANCHES[0]);
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState('');
-  const [showLogin, setShowLogin] = useState(true);
-  const [booting, setBooting] = useState(() => hasSavedSession());
-  const [role, setRole] = useState('User');
+  const [showLogin, setShowLogin] = useState(() => !initial);
+  const [booting, setBooting] = useState(() => !initial && hasSavedSession());
+  const [role, setRole] = useState(() => initial?.profile?.roleLabel || 'User');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
-  const [profile, setProfile] = useState(null);
-  const [session, setSession] = useState(null);
+  const [profile, setProfile] = useState(() => initial?.profile || null);
+  const [session, setSession] = useState(() => initial?.session || null);
   const [passwordSetup, setPasswordSetup] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -136,6 +137,9 @@ function App() {
       })
       .catch(async e => {
         await signOut().catch(() => {});
+        setSession(null);
+        setProfile(null);
+        setShowLogin(true);
         setAuthError(e.message || 'Session expired. Please sign in again.');
       })
       .finally(() => setBooting(false));
@@ -380,15 +384,7 @@ function App() {
   }
 
   if (booting) {
-    return (
-      <div className="boot-screen">
-        <div className="boot-card">
-          <div className="brand-mark dark">GS<span>+</span>VA</div>
-          <b>Education ERP</b>
-          <p>Restoring your workspace…</p>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   if (showLogin) {
