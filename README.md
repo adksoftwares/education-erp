@@ -20,6 +20,7 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 - Authorized branch managers/director can edit teacher employment profiles without changing account identity or institution assignment.
 - Managers can maintain courses, classes, timetable entries and examination details; Finance-authorized accounts can create, edit and activate institution fee structures.
 - Dedicated enrolment and teacher-assignment registers let managers review class rosters, end/reactivate enrolments and deactivate/reactivate teacher-class access.
+- Finance-authorized users can bulk-apply fee structures to matching active students, generating auditable fee accounts while preventing duplicate charges for the same period.
 - Director and branch-scoped manager account lifecycle controls for deactivating/reactivating permitted institution memberships, with database-enforced role and self-lockout protections.
 - Demo previews are explicitly labelled and are not presented as saved database records.
 - Management workspaces are scaffolded for teachers, courses/divisions, timetable, attendance, examinations, fees/payments, payroll, reports, documents, notifications, audit trail and approvals.
