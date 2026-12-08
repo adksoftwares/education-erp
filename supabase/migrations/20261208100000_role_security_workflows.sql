@@ -229,7 +229,10 @@ begin
        where f.id=new.fee_account_id and f.student_id=new.student_id and f.branch_id=new.branch_id))
      then raise exception 'Payment student and fee account must belong to the selected institution'; end if;
  elsif tg_table_name='teacher_class_records' then
-   if not exists(select 1 from public.teachers t join public.classes c on c.id=new.class_id\n     where t.id=new.teacher_id and t.branch_id=new.branch_id and c.branch_id=new.branch_id)\n     then raise exception 'Teacher class record must belong to the selected institution'; end if;\n elsif tg_table_name='teacher_class_assignments' then
+   if not exists(select 1 from public.teachers t join public.classes c on c.id=new.class_id
+     where t.id=new.teacher_id and t.branch_id=new.branch_id and c.branch_id=new.branch_id)
+     then raise exception 'Teacher class record must belong to the selected institution'; end if;
+ elsif tg_table_name='teacher_class_assignments' then
    if not exists(select 1 from public.teachers t join public.classes c on c.id=new.class_id
      where t.id=new.teacher_id and t.branch_id=new.branch_id and c.branch_id=new.branch_id)
      then raise exception 'Teacher and class assignment must belong to the selected institution'; end if;
@@ -238,7 +241,9 @@ begin
 end; $$;
 revoke all on function private.validate_branch_links() from public;
 
-drop trigger if exists validate_student_link_branch on public.students;\ncreate trigger validate_student_link_branch before insert or update on public.students for each row execute function private.validate_branch_links();\ndrop trigger if exists validate_class_enrolment_branch on public.class_enrolments;
+drop trigger if exists validate_student_link_branch on public.students;
+create trigger validate_student_link_branch before insert or update on public.students for each row execute function private.validate_branch_links();
+drop trigger if exists validate_class_enrolment_branch on public.class_enrolments;
 create trigger validate_class_enrolment_branch before insert or update on public.class_enrolments for each row execute function private.validate_branch_links();
 drop trigger if exists validate_timetable_branch on public.timetable_entries;
 create trigger validate_timetable_branch before insert or update on public.timetable_entries for each row execute function private.validate_branch_links();
@@ -250,7 +255,9 @@ drop trigger if exists validate_fee_account_branch on public.student_fee_account
 create trigger validate_fee_account_branch before insert or update on public.student_fee_accounts for each row execute function private.validate_branch_links();
 drop trigger if exists validate_payment_branch on public.payments;
 create trigger validate_payment_branch before insert on public.payments for each row execute function private.validate_branch_links();
-drop trigger if exists validate_teacher_class_record_branch on public.teacher_class_records;\ncreate trigger validate_teacher_class_record_branch before insert or update on public.teacher_class_records for each row execute function private.validate_branch_links();\ndrop trigger if exists validate_teacher_assignment_branch on public.teacher_class_assignments;
+drop trigger if exists validate_teacher_class_record_branch on public.teacher_class_records;
+create trigger validate_teacher_class_record_branch before insert or update on public.teacher_class_records for each row execute function private.validate_branch_links();
+drop trigger if exists validate_teacher_assignment_branch on public.teacher_class_assignments;
 create trigger validate_teacher_assignment_branch before insert or update on public.teacher_class_assignments for each row execute function private.validate_branch_links();
 
 create policy "branch staff view teacher assignments" on public.teacher_class_assignments
