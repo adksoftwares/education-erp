@@ -135,7 +135,7 @@ revoke all on private.payment_receipt_counters from public,anon,authenticated;
 
 -- Continue existing receipt series if the database already contains receipts
 -- in the generated BRANCHCODE-YYYY-000001 format.
-insert into private.payment_receipt_counters(branch_id,receipt_year,last_number)
+insert into private.payment_receipt_counters as existing(branch_id,receipt_year,last_number)
 select p.branch_id,
        substring(p.receipt_number from '^[A-Z0-9]+-([0-9]{4})-')::integer,
        max(substring(p.receipt_number from '-([0-9]{6})$')::bigint)
@@ -143,7 +143,7 @@ from public.payments p
 where p.receipt_number ~ '^[A-Z0-9]+-[0-9]{4}-[0-9]{6}$'
 group by p.branch_id,substring(p.receipt_number from '^[A-Z0-9]+-([0-9]{4})-')::integer
 on conflict(branch_id,receipt_year) do update
-set last_number=greatest(private.payment_receipt_counters.last_number,excluded.last_number);
+set last_number=greatest(existing.last_number,excluded.last_number);
 
 create or replace function private.assign_payment_receipt_number()
 returns trigger
