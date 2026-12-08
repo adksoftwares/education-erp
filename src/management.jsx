@@ -28,7 +28,7 @@ const columns={
  'Teachers':['Employee ID','Teacher account','Branch','Qualifications','Status'],
  'Courses & Divisions':['Course code','Course / division','Branch','Division ID','Status'],
  'Examinations':['Exam','Branch ID','Division ID','Date','Status'],
- 'Fees & Payments':['Receipt','Student ID','Branch ID','Amount','Payment method'],
+ 'Fees & Payments':['Receipt / Fee','Student ID','Description','Amount','Due / Paid date'],
  'Timetable':['Subject','Class ID','Teacher ID','Starts','Ends'],
  'Attendance':['Student ID','Class ID','Date','Status','Marked by'],
  'Teacher Payroll':['Teacher ID','Period','Completed classes','Gross amount','Status'],
@@ -47,6 +47,7 @@ function mapRows(page,records,branches){
   if(page==='Teachers')return [r.employee_number,r.user_id,branch,r.qualifications||'—',r.employment_status];
   if(page==='Courses & Divisions')return [r.course_code||'—',r.name,branch,r.division_id||'—',r.is_active?'Active':'Inactive'];
   if(page==='Examinations')return [r.name,branch,r.division_id||'—',r.exam_date||'—',r.status];
+  if(page==='Fees & Payments'&&!r.receipt_number)return [r.id,r.student_id,r.description,'Rs. '+r.amount_due,r.due_date||'—'];
   if(page==='Fees & Payments'||page==='Financial Reports')return [r.receipt_number,r.student_id,branch,'Rs. '+r.amount,r.payment_method||r.paid_at];
   if(page==='Timetable')return [r.subject,r.class_id,r.teacher_id,r.starts_at,r.ends_at];
   if(page==='Attendance')return [r.student_id,r.class_id,r.attendance_date,r.status,r.marked_by];
@@ -60,13 +61,15 @@ function mapRows(page,records,branches){
  });
 }
 export function ManagementWorkspace({page,branch,query,setQuery,session,profile}){
- const meta=modules[page]||modules['Users & Roles']; const [rows,setRows]=useState([]); const [branches,setBranches]=useState([]); const [loading,setLoading]=useState(false); const [error,setError]=useState(''); const [show,setShow]=useState(false); const [draft,setDraft]=useState({student_number:'',full_name:'',branch_id:'',status:'active'}); const [message,setMessage]=useState('');
+ const meta=modules[page]||modules['Users & Roles'];
+ const accountRole=profile?.system_role==='director'?'director':(profile?.memberships?.[0]?.role||'student');
+ const recordsTable=page==='Fees & Payments'&&(accountRole==='student'||accountRole==='parent')?'student_fee_accounts':meta.table; const [rows,setRows]=useState([]); const [branches,setBranches]=useState([]); const [loading,setLoading]=useState(false); const [error,setError]=useState(''); const [show,setShow]=useState(false); const [draft,setDraft]=useState({student_number:'',full_name:'',branch_id:'',status:'active'}); const [message,setMessage]=useState('');
  const isDirector=profile?.system_role==='director';
  const [accountDraft,setAccountDraft]=useState({full_name:'',email:'',branch_id:'',role:'branch_manager'});
  const [inviteBusy,setInviteBusy]=useState(false);
  const memberships=profile?.memberships||[];
  const canAddStudent=isDirector||memberships.some(m=>m.role==='branch_manager'&&(branch==='All branches'||branches.find(b=>b.id===m.branch_id)?.name===branch));
- const load=async()=>{if(!session||!isSupabaseConfigured)return;setLoading(true);setError('');try{const b=await getBranches(session);setBranches(b);const selected=b.find(x=>x.name===branch);const filters={};if(selected)filters.branch_id='eq.'+selected.id;const data=await listRecords(meta.table,session,{filters,order:'created_at.desc',limit:500});setRows(mapRows(page,data,b));}catch(e){setError(e.message||'Unable to load records.');}finally{setLoading(false);}};
+ const load=async()=>{if(!session||!isSupabaseConfigured)return;setLoading(true);setError('');try{const b=await getBranches(session);setBranches(b);const selected=b.find(x=>x.name===branch);const filters={};if(selected)filters.branch_id='eq.'+selected.id;const data=await listRecords(recordsTable,session,{filters,order:'created_at.desc',limit:500});setRows(mapRows(page,data,b));}catch(e){setError(e.message||'Unable to load records.');}finally{setLoading(false);}};
  useEffect(()=>{load();},[page,branch,session?.access_token]);
  const student=page==='Students'; const cols=columns[page]||columns['Users & Roles'];
  const visible=useMemo(()=>rows.filter(r=>r.join(' ').toLowerCase().includes((query||'').toLowerCase())),[rows,query]);
