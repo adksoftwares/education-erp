@@ -14,7 +14,7 @@ export async function listRecords(table,session,{select='*',filters={},order='cr
 export async function insertRecord(table,record,session){const result=await request('/rest/v1/'+table,{method:'POST',body:record,token:session.access_token,prefer:'return=representation'});return Array.isArray(result)?result[0]:result;}
 export async function updateRecord(table,filters,changes,session){const params=new URLSearchParams();for(const [key,value] of Object.entries(filters))params.set(key,value);return request('/rest/v1/'+table+'?'+params.toString(),{method:'PATCH',body:changes,token:session.access_token,prefer:'return=representation'});}
 export async function getBranches(session){return listRecords('branches',session,{select:'id,code,name',order:'name.asc',limit:20});}
-export async function setAccountPassword(password,session){const data=await request('/auth/v1/user',{method:'PUT',body:{password},token:session.access_token});return data;}
+export async function setAccountPassword(password,session){const data=await request('/auth/v1/user',{method:'PUT',body:{password},token:session.access_token});const next={...session,needs_password_setup:false};localStorage.setItem(SESSION_KEY,JSON.stringify(next));return data;}
 export async function requestPasswordReset(email){return request('/auth/v1/recover',{method:'POST',body:{email:email.trim(),redirect_to:window.location.origin+window.location.pathname}});}
 export async function signOut(){const raw=localStorage.getItem(SESSION_KEY);if(raw){try{const session=JSON.parse(raw);await request('/auth/v1/logout',{method:'POST',token:session.access_token});}catch{/* local sign-out still proceeds */}}localStorage.removeItem(SESSION_KEY);localStorage.removeItem(PROFILE_CACHE_KEY);}
 
