@@ -237,7 +237,7 @@ begin
 end; $$;
 revoke all on function private.validate_branch_links() from public;
 
-drop trigger if exists validate_class_enrolment_branch on public.class_enrolments;
+drop trigger if exists validate_student_link_branch on public.students;\ncreate trigger validate_student_link_branch before insert or update on public.students for each row execute function private.validate_branch_links();\ndrop trigger if exists validate_class_enrolment_branch on public.class_enrolments;
 create trigger validate_class_enrolment_branch before insert or update on public.class_enrolments for each row execute function private.validate_branch_links();
 drop trigger if exists validate_timetable_branch on public.timetable_entries;
 create trigger validate_timetable_branch before insert or update on public.timetable_entries for each row execute function private.validate_branch_links();
