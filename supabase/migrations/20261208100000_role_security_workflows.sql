@@ -478,3 +478,34 @@ for insert to authenticated with check (
  and status='pending_approval' and approved_by is null
  and private.is_assigned_teacher(branch_id,class_id)
 );
+
+-- Restrict notification updates to the read marker only.
+revoke update on public.notifications from authenticated;
+grant update(read_at) on public.notifications to authenticated;
+
+drop policy if exists "assigned teachers submit attendance" on public.attendance_records;
+create policy "assigned teachers submit attendance" on public.attendance_records
+for insert to authenticated with check (
+ marked_by=(select auth.uid())
+ and (private.has_branch_role(branch_id,array['branch_manager']::text[])
+   or private.is_assigned_teacher(branch_id,class_id))
+ and exists(select 1 from public.students s where s.id=student_id and s.branch_id=branch_id)
+ and exists(select 1 from public.classes c where c.id=class_id and c.branch_id=branch_id)
+ and exists(select 1 from public.class_enrolments ce where ce.class_id=attendance_records.class_id
+   and ce.student_id=attendance_records.student_id and (ce.ended_at is null or ce.ended_at>=attendance_records.attendance_date))
+);
+
+drop policy if exists "assigned teachers enter marks" on public.examination_marks;
+drop policy if exists "branch staff enter marks" on public.examination_marks;
+create policy "assigned teachers enter marks" on public.examination_marks
+for insert to authenticated with check (
+ entered_by=(select auth.uid())
+ and exists(select 1 from public.examinations e
+   join public.students s on s.id=student_id and s.branch_id=e.branch_id
+   where e.id=examination_id and
+     (private.has_branch_role(e.branch_id,array['branch_manager']::text[])
+       or exists(select 1 from public.classes c
+         join public.class_enrolments ce on ce.class_id=c.id and ce.student_id=examination_marks.student_id
+         where c.branch_id=e.branch_id and (e.division_id is null or c.division_id=e.division_id)
+           and private.is_assigned_teacher(e.branch_id,c.id))))
+);
