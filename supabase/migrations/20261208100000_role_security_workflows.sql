@@ -680,3 +680,41 @@ for each row execute function private.capture_audit_log();
 drop trigger if exists audit_teachers on public.teachers;
 create trigger audit_teachers after insert or update on public.teachers
 for each row execute function private.capture_audit_log();
+
+create or replace function private.protect_reviewed_workflows()
+returns trigger language plpgsql set search_path=''
+as $$
+begin
+ if private.is_director() then return new; end if;
+ if tg_table_name='salary_statements' then
+   if old.status<>'draft' or new.status<>'manager_approved'
+     or new.reviewed_by is distinct from (select auth.uid())
+     or new.branch_id is distinct from old.branch_id
+     or new.teacher_id is distinct from old.teacher_id
+     or new.period_start is distinct from old.period_start
+     or new.period_end is distinct from old.period_end
+     or new.completed_classes is distinct from old.completed_classes
+     or new.gross_amount is distinct from old.gross_amount
+     or new.authorized_by is distinct from old.authorized_by
+     or new.created_at is distinct from old.created_at
+   then raise exception 'Managers may only approve an unchanged draft payroll statement'; end if;
+ elsif tg_table_name='teacher_class_records' then
+   if old.status<>'pending_approval' or new.status not in ('completed','not_conducted')
+     or new.approved_by is distinct from (select auth.uid())
+     or new.branch_id is distinct from old.branch_id
+     or new.teacher_id is distinct from old.teacher_id
+     or new.class_id is distinct from old.class_id
+     or new.class_date is distinct from old.class_date
+     or new.timetable_entry_id is distinct from old.timetable_entry_id
+     or new.created_at is distinct from old.created_at
+   then raise exception 'Managers may only approve or reject an unchanged pending class record'; end if;
+ end if;
+ return new;
+end; $$;
+revoke all on function private.protect_reviewed_workflows() from public;
+drop trigger if exists protect_salary_statement_review on public.salary_statements;
+create trigger protect_salary_statement_review before update on public.salary_statements
+for each row execute function private.protect_reviewed_workflows();
+drop trigger if exists protect_class_delivery_review on public.teacher_class_records;
+create trigger protect_class_delivery_review before update on public.teacher_class_records
+for each row execute function private.protect_reviewed_workflows();
