@@ -19,14 +19,14 @@ const DEFAULT_BRANCHES = ['All branches', 'Good Shepherd International School', 
 const NAV = [
   { group: 'OVERVIEW', items: [['Dashboard', LayoutDashboard], ['Branches', Building2], ['Users & Roles', ShieldCheck]] },
   { group: 'ACADEMICS', items: [['Students', GraduationCap], ['Teachers', Users], ['Courses & Divisions', BookOpen], ['Timetable', CalendarDays], ['Attendance', ClipboardCheck], ['Attendance Corrections', ClipboardCheck], ['Class Delivery', ClipboardCheck], ['Examinations', FileText]] },
-  { group: 'FINANCE', items: [['Fees & Payments', Wallet], ['Teacher Payroll', BadgeDollarSign], ['Financial Reports', FileSpreadsheet], ['Reports Center', FileText]] },
+  { group: 'FINANCE', items: [['Fees & Payments', Wallet], ['Fee Structures', FileText], ['Teacher Payroll', BadgeDollarSign], ['Financial Reports', FileSpreadsheet], ['Reports Center', FileText]] },
   { group: 'SYSTEM', items: [['Documents', FileText], ['Notifications', Bell], ['Audit Trail', ShieldCheck], ['Settings', Settings]] }
 ];
 
 const ROLE_PAGES = {
-  director: ['Dashboard', 'Branches', 'Users & Roles', 'Students', 'Teachers', 'Courses & Divisions', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Audit Trail', 'Settings', 'Approvals'],
-  branch_manager: ['Dashboard', 'Students', 'Teachers', 'Courses & Divisions', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Approvals', 'Users & Roles'],
-  accountant: ['Dashboard', 'Fees & Payments', 'Financial Reports', 'Reports Center', 'Notifications'],
+  director: ['Dashboard', 'Branches', 'Users & Roles', 'Students', 'Teachers', 'Courses & Divisions', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Audit Trail', 'Settings', 'Approvals'],
+  branch_manager: ['Dashboard', 'Students', 'Teachers', 'Courses & Divisions', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Approvals', 'Users & Roles'],
+  accountant: ['Dashboard', 'Fees & Payments', 'Fee Structures', 'Financial Reports', 'Reports Center', 'Notifications'],
   teacher: ['Dashboard', 'Timetable', 'Attendance', 'Class Delivery', 'Examinations', 'Teacher Payroll', 'Reports Center', 'Notifications'],
   student: ['Dashboard', 'Timetable', 'Attendance', 'Examinations', 'Fees & Payments', 'Reports Center', 'Notifications'],
   parent: ['Dashboard', 'Students', 'Timetable', 'Attendance', 'Examinations', 'Fees & Payments', 'Reports Center', 'Notifications']
@@ -237,7 +237,7 @@ function App() {
 
   const managerBranchCode = profile?.memberships?.[0]?.branches?.code;
   const managerPages = managerBranchCode === 'GSIS'
-    ? ROLE_PAGES.branch_manager.filter(p => !['Fees & Payments', 'Financial Reports'].includes(p))
+    ? ROLE_PAGES.branch_manager.filter(p => !['Fees & Payments', 'Fee Structures', 'Financial Reports'].includes(p))
     : ROLE_PAGES.branch_manager;
   const allowedPages = roleKey === 'branch_manager' ? managerPages : (ROLE_PAGES[roleKey] || ROLE_PAGES.student);
   useEffect(() => {
