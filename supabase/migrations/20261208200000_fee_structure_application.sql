@@ -79,6 +79,7 @@ begin
         where ce.student_id = s.id
           and c.branch_id = v_fee.branch_id
           and c.course_id = v_fee.course_id
+          and c.is_active
           and ce.enrolled_at <= p_due_date
           and (ce.ended_at is null or ce.ended_at >= p_due_date)
       )
