@@ -100,12 +100,7 @@ for insert to authenticated with check (
    and m.role='parent' and m.is_active)
 );
 drop policy if exists "managers update parent links" on public.parent_student_links;
-create policy "managers update parent links" on public.parent_student_links
-for update to authenticated using (
- exists(select 1 from public.students s where s.id=student_id and private.can_manage_students(s.branch_id))
-) with check (
- exists(select 1 from public.students s where s.id=student_id and private.can_manage_students(s.branch_id))
-);
+revoke update on public.parent_student_links from authenticated;
 
 drop policy if exists "branch staff view teachers" on public.teachers;
 create policy "teachers visible to branch managers and assigned staff" on public.teachers
@@ -550,7 +545,7 @@ drop trigger if exists notify_class_delivery_result on public.teacher_class_reco
 create trigger notify_class_delivery_result after update of status on public.teacher_class_records
 for each row execute function private.notify_workflow_result();
 
-grant insert, update on public.parent_student_links to authenticated;
+grant insert on public.parent_student_links to authenticated;
 
 create or replace function private.is_branch_manager(p_branch_id uuid)
 returns boolean language sql stable security definer set search_path=''
@@ -724,3 +719,24 @@ on public.salary_statements(teacher_id,period_start,period_end);
 create unique index if not exists teacher_class_records_timetable_unique
 on public.teacher_class_records(timetable_entry_id) where timetable_entry_id is not null;
 drop policy if exists "assigned teachers view own class records" on public.teacher_class_records;
+
+create or replace function private.protect_approval_request_reviews()
+returns trigger language plpgsql set search_path=''
+as $$
+begin
+ if private.is_director() then return new; end if;
+ if old.status<>'pending' or new.status not in ('approved','rejected')
+   or new.reviewed_by is distinct from (select auth.uid())
+   or new.branch_id is distinct from old.branch_id
+   or new.requested_by is distinct from old.requested_by
+   or new.request_type is distinct from old.request_type
+   or new.payload is distinct from old.payload
+   or new.reason is distinct from old.reason
+   or new.created_at is distinct from old.created_at
+ then raise exception 'Managers may only approve or reject an unchanged pending request'; end if;
+ return new;
+end; $$;
+revoke all on function private.protect_approval_request_reviews() from public;
+drop trigger if exists protect_approval_request_review on public.approval_requests;
+create trigger protect_approval_request_review before update on public.approval_requests
+for each row execute function private.protect_approval_request_reviews();
