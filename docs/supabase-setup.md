@@ -23,6 +23,7 @@ This repository now contains the first database foundation for the Education ERP
    - `supabase/migrations/20261208150000_salary_workflow_hardening.sql`
    - `supabase/migrations/20261208170000_membership_lifecycle.sql`
    - `supabase/migrations/20261208190000_examination_result_publication.sql`
+   - `supabase/migrations/20261208200000_fee_structure_application.sql`
 3. In Project Settings → API, copy the project URL and publishable key into a local `.env` file using `.env.example` as the template.
 4. Configure Auth email/password sign-in and invite the first Director user.
 5. Have a trusted project administrator assign the Director's `profiles.system_role = 'director'`. Do not let users assign their own roles.
@@ -43,6 +44,7 @@ This repository now contains the first database foundation for the Education ERP
 - Automatic salary statement generation uses approved completed class records and effective teacher class rates. The database prevents duplicate statements for the same teacher and period; the frontend cannot manually enter salary totals. Only the permitted manager/director approval transitions can change statement status.
 - Institution membership lifecycle controls allow Directors to deactivate/reactivate access and Branch Managers to manage Teacher, Student and Parent memberships within their own institution. A user with no active institution membership cannot enter the ERP.
 - Publishing an examination automatically releases marks already entered for that examination; marks entered after publication are released on save. Linked students and verified parents can only read released marks for published examinations.
+- Finance-authorized users can apply an active fee structure to matching active students by division/course. Duplicate student-fee-period charges are prevented by a unique index; generated accounts are audited.
 - These migrations are code changes only until they are applied to the dedicated Supabase project. The new timetable migration checks for existing overlapping schedules and stops with the conflicting entry IDs if any are found; resolve those conflicts, then reapply the migration. Validate policies against real role test accounts before loading real student, parent, staff or finance data.
 - Notifications currently appear in the in-app notification centre. Email delivery requires a configured email provider, sender domain and production secrets; it is not enabled by this migration.
 
