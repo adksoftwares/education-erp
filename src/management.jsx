@@ -13,6 +13,8 @@ const MODULES = {
   'Teachers': { title: 'Teacher directory', desc: 'Staff profiles and employment details.', table: 'teachers' },
   'Courses & Divisions': { title: 'Courses & divisions', desc: 'Programmes, divisions and course ownership.', table: 'courses' },
   'Classes': { title: 'Class catalogue', desc: 'Institution classes, divisions, courses and academic years.', table: 'classes' },
+  'Enrolments': { title: 'Student class enrolments', desc: 'Manage student admission into classes and end or reactivate class enrolments.', table: 'class_enrolments', select: 'class_id,student_id,enrolled_at,ended_at,classes!inner(branch_id,name),students(student_number,full_name)', order: 'enrolled_at.desc' },
+  'Teacher Assignments': { title: 'Teacher class assignments', desc: 'Manage teacher access to the classes they are assigned to teach.', table: 'teacher_class_assignments', select: 'id,branch_id,teacher_id,class_id,subject,is_active,created_at' },
   'Examinations': { title: 'Examinations & marks', desc: 'Examination schedules and academic results.', table: 'examinations' },
   'Fee Structures': { title: 'Fee structures & tariffs', desc: 'Institutional fee tariffs and effective dates.', table: 'fee_structures' },
   'Fees & Payments': { title: 'Fees & payments', desc: 'Fee structures, student balances and payment receipts.', table: 'payments' },
@@ -37,6 +39,8 @@ const COLUMNS = {
   'Teachers': ['Employee ID', 'Teacher account', 'Branch', 'Qualifications', 'Status'],
   'Courses & Divisions': ['Course code', 'Course / division', 'Branch', 'Division', 'Status'],
   'Classes': ['Class name', 'Branch', 'Division', 'Course', 'Academic year', 'Status'],
+  'Enrolments': ['Student', 'Class', 'Branch', 'Enrolled date', 'Status'],
+  'Teacher Assignments': ['Teacher', 'Class', 'Branch', 'Subject', 'Status'],
   'Examinations': ['Exam', 'Branch', 'Division', 'Date', 'Status'],
   'Fee Structures': ['Fee name', 'Branch', 'Division / course', 'Amount', 'Effective from', 'Status'],
   'Fees & Payments': ['Receipt / Fee', 'Student', 'Description / Branch', 'Amount', 'Due / Method'],
@@ -58,6 +62,8 @@ const PAGE_ACTIONS = {
   'Teachers': ['Teachers', 'Assign Classes'],
   'Courses & Divisions': ['Courses & Divisions'],
   'Classes': ['Classes'],
+  'Enrolments': ['Enrolments'],
+  'Teacher Assignments': ['Assign Classes'],
   'Timetable': ['Timetable'],
   'Attendance': ['Attendance', 'Attendance Correction'],
   'Examinations': ['Examinations', 'Examination Marks'],
@@ -750,6 +756,8 @@ function mapRows(page, records, lookups) {
     if (page === 'Teachers') return [r.employee_number, profileNames[r.user_id] || r.user_id, branchName, r.qualifications || '—', formatRole(r.employment_status)];
     if (page === 'Courses & Divisions') return [r.course_code || '—', r.name, branchName, divisionName, r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Classes') return [r.name, branchName, divisionName, courseNames[r.course_id] || '—', r.academic_year || '—', r.is_active ? 'Active' : 'Inactive'];
+    if (page === 'Enrolments') return [r.students?.full_name || studentNames[r.student_id] || r.student_id, r.classes?.name || classNames[r.class_id] || r.class_id, branchNames[r.classes?.branch_id] || '—', formatDate(r.enrolled_at), r.ended_at ? 'Ended ' + formatDate(r.ended_at) : 'Active'];
+    if (page === 'Teacher Assignments') return [teacherNames[r.teacher_id] || r.teacher_id, classNames[r.class_id] || r.class_id, branchName, r.subject || 'All subjects', r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Examinations') return [r.name, branchName, divisionName, formatDate(r.exam_date), formatRole(r.status)];
     if (page === 'Fee Structures') return [r.fee_name, branchName, [divisionNames[r.division_id], courseNames[r.course_id]].filter(Boolean).join(' · ') || 'General', 'Rs. ' + r.amount, formatDate(r.effective_from), r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Fees & Payments' && !r.receipt_number) return [r.fee_account_id || r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + (r.balance ?? r.amount_due), formatDate(r.due_date)];
@@ -1384,7 +1392,9 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       setLookups({ branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships, feeAccounts });
       const selected = branches.find(x => x.name === branch);
       const filters = {};
-      if (selected && recordsTable !== 'branches' && recordsTable !== 'notifications') {
+      if (selected && recordsTable === 'class_enrolments') {
+        filters['classes.branch_id'] = 'eq.' + selected.id;
+      } else if (selected && recordsTable !== 'branches' && recordsTable !== 'notifications') {
         filters.branch_id = 'eq.' + selected.id;
       }
       const data = await listRecords(recordsTable, session, {
@@ -1471,6 +1481,14 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
     if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
     if (page === 'Courses & Divisions' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Courses & Divisions' });
+    if (page === 'Enrolments' && ctx.canManageStudents) {
+      const ending = !raw.ended_at;
+      actions.push({ label: ending ? 'End enrolment' : 'Reactivate', tone: ending ? 'reject' : 'approve', table: 'class_enrolments', filters: { class_id: 'eq.' + raw.class_id, student_id: 'eq.' + raw.student_id }, patch: { ended_at: ending ? todayISO() : null }, msg: ending ? 'Student class enrolment ended.' : 'Student class enrolment reactivated.' });
+    }
+    if (page === 'Teacher Assignments' && ctx.canManageStudents) {
+      const nextActive = !raw.is_active;
+      actions.push({ label: nextActive ? 'Reactivate' : 'Deactivate', tone: nextActive ? 'approve' : 'reject', table: 'teacher_class_assignments', patch: { is_active: nextActive }, msg: nextActive ? 'Teacher class assignment reactivated.' : 'Teacher class assignment deactivated.' });
+    }
     if (page === 'Classes' && ctx.canManageStudents) {
       actions.push({ label: 'Edit', tone: '', form: 'Classes' });
       const nextActive = !raw.is_active;
@@ -1537,7 +1555,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     const key = `${raw.id}:${act.label}`;
     setRowBusyKey(key);
     try {
-      const updatedRes = act.rpc ? await rpc(act.rpc, act.rpcArgs, ctx.session) : await updateRecord(act.table, { id: `eq.${raw.id}` }, act.patch, ctx.session);
+      const updatedRes = act.rpc ? await rpc(act.rpc, act.rpcArgs, ctx.session) : await updateRecord(act.table, act.filters || { id: `eq.${raw.id}` }, act.patch, ctx.session);
       const updated = Array.isArray(updatedRes) ? updatedRes[0] : updatedRes;
       if (updated?.id) {
         const nextRecords = rawRecords.map(item => (item.id === updated.id ? { ...item, ...updated } : item));
