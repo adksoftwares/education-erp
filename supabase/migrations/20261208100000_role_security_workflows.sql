@@ -259,6 +259,19 @@ drop trigger if exists validate_teacher_class_record_branch on public.teacher_cl
 create trigger validate_teacher_class_record_branch before insert or update on public.teacher_class_records for each row execute function private.validate_branch_links();
 drop trigger if exists validate_teacher_assignment_branch on public.teacher_class_assignments;
 create trigger validate_teacher_assignment_branch before insert or update on public.teacher_class_assignments for each row execute function private.validate_branch_links();
+drop trigger if exists validate_course_branch on public.courses;
+create trigger validate_course_branch before insert or update on public.courses for each row execute function private.validate_branch_links();
+drop trigger if exists validate_class_catalogue_branch on public.classes;
+create trigger validate_class_catalogue_branch before insert or update on public.classes for each row execute function private.validate_branch_links();
+drop trigger if exists validate_examination_branch on public.examinations;
+create trigger validate_examination_branch before insert or update on public.examinations for each row execute function private.validate_branch_links();
+drop trigger if exists validate_fee_structure_branch on public.fee_structures;
+create trigger validate_fee_structure_branch before insert or update on public.fee_structures for each row execute function private.validate_branch_links();
+drop trigger if exists validate_teacher_rate_branch on public.teacher_class_rates;
+create trigger validate_teacher_rate_branch before insert or update on public.teacher_class_rates for each row execute function private.validate_branch_links();
+drop trigger if exists validate_salary_statement_branch on public.salary_statements;
+create trigger validate_salary_statement_branch before insert or update on public.salary_statements for each row execute function private.validate_branch_links();
+
 
 create policy "branch staff view teacher assignments" on public.teacher_class_assignments
 for select to authenticated using (
