@@ -654,3 +654,6 @@ grant execute on function public.review_attendance_correction(uuid,text,text) to
 drop trigger if exists audit_attendance_updates on public.attendance_records;
 create trigger audit_attendance_updates after update on public.attendance_records
 for each row execute function private.capture_audit_log();
+
+-- Force correction reviews through the atomic RPC so status and attendance cannot diverge.
+revoke update on public.attendance_correction_requests from authenticated;
