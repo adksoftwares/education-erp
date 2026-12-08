@@ -41,7 +41,7 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 - Accountant finance access is Good Shepherd only; Victorian Academy finance is managed by its manager.
 - Only Director/relevant branch manager can create or edit student registration.
 - Teachers submit attendance; submitted attendance cannot be directly edited or deleted by client users. Corrections go through a manager-reviewed request.
-- Students and parents receive read-only access to their own/verified linked information.
+- Students and parents receive read-only access to their own/verified linked information. Examination marks are released automatically when the examination is published.
 - Payments are append-only; corrections must use reversals/adjustments with audit history.
 - Teacher salary is generated from completed and approved classes and the effective class rate. Duplicate teacher-period statements are blocked; only managers can approve drafts and only the Director can authorize or mark them paid.
 
