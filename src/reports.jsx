@@ -237,11 +237,11 @@ export const REPORT_CATALOG = [
         const bTeachers = lkp.teachers.filter(t => t.branch_id === b.id);
         const bPayments = filteredPayments.filter(p => p.branch_id === b.id);
         const bFees = feeAccounts.filter(f => f.branch_id === b.id);
-        const collected = bPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        const collected = bPayments.reduce((s, p) => s + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0), 0);
         const paidMap = {};
         const dueMap = {};
         bFees.forEach(f => { dueMap[f.student_id] = (dueMap[f.student_id] || 0) + (Number(f.amount_due) || 0); });
-        payments.filter(p => p.branch_id === b.id).forEach(p => { paidMap[p.student_id] = (paidMap[p.student_id] || 0) + (Number(p.amount) || 0); });
+        payments.filter(p => p.branch_id === b.id).forEach(p => { paidMap[p.student_id] = (paidMap[p.student_id] || 0) + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0); });
         const outstanding = Object.entries(dueMap).reduce((sum, [sid, due]) => sum + Math.max(0, due - (paidMap[sid] || 0)), 0);
         const payrollTotal = salary.filter(s => s.branch_id === b.id).reduce((sum, s) => sum + (Number(s.gross_amount) || 0), 0);
         const pending = approvals.filter(a => a.branch_id === b.id && a.status === 'pending').length +
@@ -258,7 +258,7 @@ export const REPORT_CATALOG = [
         ];
       });
 
-      const totalCollected = filteredPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const totalCollected = filteredPayments.reduce((s, p) => s + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0), 0);
       const totalPayroll = salary.filter(s => !branchObj || s.branch_id === branchObj.id).reduce((sum, s) => sum + (Number(s.gross_amount) || 0), 0);
       const totalPending = approvals.filter(a => (!branchObj || a.branch_id === branchObj.id) && a.status === 'pending').length +
         corrections.filter(c => (!branchObj || c.branch_id === branchObj.id) && c.status === 'pending').length;
@@ -289,16 +289,18 @@ export const REPORT_CATALOG = [
         limit: 500
       });
       const filtered = rowsRaw.filter(r => matchesDateRange(r.paid_at, dateFrom, dateTo));
-      const total = filtered.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const total = filtered.reduce((s, r) => s + (r.reversal_of ? -1 : 1) * (Number(r.amount) || 0), 0);
       const avg = filtered.length ? total / filtered.length : 0;
-      const cashCount = filtered.filter(r => r.payment_method === 'cash').length;
+      const normalReceipts = filtered.filter(r => !r.reversal_of);
+      const cashCount = normalReceipts.filter(r => r.payment_method === 'cash').length;
+      const reversalCount = filtered.filter(r => Boolean(r.reversal_of)).length;
       return {
         columns: ['Receipt #', 'Student', 'Institution', 'Method', 'Amount (LKR)', 'Paid Date', 'Notes'],
         rows: filtered.map(r => [
           r.receipt_number,
           lkp.studentLabels[r.student_id] || r.student_id,
           lkp.branchNames[r.branch_id] || '—',
-          formatRole(r.payment_method),
+          r.reversal_of ? 'Reversal' : formatRole(r.payment_method),
           formatLkr(r.amount),
           formatDate(r.paid_at),
           r.notes || '—'
@@ -307,7 +309,8 @@ export const REPORT_CATALOG = [
           ['Total Collected', formatLkr(total)],
           ['Receipts Count', filtered.length],
           ['Average Receipt', formatLkr(avg)],
-          ['Cash / Non-Cash', `${cashCount} / ${filtered.length - cashCount}`]
+          ['Cash / Non-Cash', `${cashCount} / ${normalReceipts.length - cashCount}`],
+          ['Reversals', reversalCount]
         ]
       };
     }
@@ -331,7 +334,7 @@ export const REPORT_CATALOG = [
       const paidByStudent = {};
       payments.forEach(p => {
         const key = `${p.branch_id}:${p.student_id}`;
-        paidByStudent[key] = (paidByStudent[key] || 0) + (Number(p.amount) || 0);
+        paidByStudent[key] = (paidByStudent[key] || 0) + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0);
       });
       const dueByStudent = {};
       accounts.forEach(a => {
