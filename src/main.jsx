@@ -660,7 +660,7 @@ function App() {
                 </div>
               </>
             ) : (
-              <RoleDashboard profile={profile} go={go} branch={branch} />
+              <RoleDashboard profile={profile} go={go} branch={branch} session={session} />
             )
           ) : (
             <GenericPage
