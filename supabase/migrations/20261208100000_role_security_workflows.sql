@@ -352,3 +352,37 @@ create trigger notify_attendance_correction after insert on public.attendance_co
 for each row execute function private.notify_branch_managers();
 
 -- Parent/student account linking is performed by institution managers in the authenticated app.
+
+
+-- Private document bucket. Files are stored under <branch UUID>/<filename>.
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('education-documents','education-documents',false,20971520,
+ array['application/pdf','image/jpeg','image/png','image/webp','text/csv','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+on conflict(id) do update set public=false,file_size_limit=20971520;
+drop policy if exists "institution managers upload documents" on storage.objects;
+create policy "institution managers upload documents" on storage.objects
+for insert to authenticated with check (
+ bucket_id='education-documents'
+ and private.can_manage_students(((storage.foldername(name))[1])::uuid)
+);
+drop policy if exists "institution managers read documents" on storage.objects;
+create policy "institution managers read documents" on storage.objects
+for select to authenticated using (
+ bucket_id='education-documents'
+ and private.can_manage_students(((storage.foldername(name))[1])::uuid)
+);
+drop policy if exists "institution managers update documents" on storage.objects;
+create policy "institution managers update documents" on storage.objects
+for update to authenticated using (
+ bucket_id='education-documents'
+ and private.can_manage_students(((storage.foldername(name))[1])::uuid)
+) with check (
+ bucket_id='education-documents'
+ and private.can_manage_students(((storage.foldername(name))[1])::uuid)
+);
+drop policy if exists "institution managers delete documents" on storage.objects;
+create policy "institution managers delete documents" on storage.objects
+for delete to authenticated using (
+ bucket_id='education-documents'
+ and private.can_manage_students(((storage.foldername(name))[1])::uuid)
+);
