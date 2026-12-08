@@ -740,6 +740,8 @@ const FORM_DEFS = {
   }
 };
 
+function recordKey(record) { return record?.id || [record?.class_id, record?.student_id].filter(Boolean).join(':'); }
+
 function mapRows(page, records, lookups) {
   const branchNames = Object.fromEntries(lookups.branches.map(b => [b.id, b.name]));
   const divisionNames = Object.fromEntries(lookups.divisions.map(d => [d.id, d.name]));
@@ -1552,7 +1554,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       toggleForm(act.form, raw);
       return;
     }
-    const key = `${raw.id}:${act.label}`;
+    const key = `${recordKey(raw)}:${act.label}`;
     setRowBusyKey(key);
     try {
       const updatedRes = act.rpc ? await rpc(act.rpc, act.rpcArgs, ctx.session) : await updateRecord(act.table, act.filters || { id: `eq.${raw.id}` }, act.patch, ctx.session);
@@ -1732,7 +1734,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
                               disabled={Boolean(rowBusyKey)}
                               onClick={() => handleRowAction(entry.raw, act)}
                             >
-                              {rowBusyKey === `${entry.raw?.id}:${act.label}` ? '…' : act.label}
+                              {rowBusyKey === `${recordKey(entry.raw)}:${act.label}` ? '…' : act.label}
                             </button>
                           ))}
                         </div>
