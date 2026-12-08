@@ -566,8 +566,8 @@ const FORM_DEFS = {
     title: 'Create an individual account',
     desc: 'Send a secure sign-in invitation and assign one institution and role.',
     submit: 'Create account & send invitation',
-    canAccess: ctx => ctx.isDirector,
-    defaults: ctx => ({ full_name: '', email: '', branch_id: ctx.defaultBranchId, role: 'branch_manager' }),
+    canAccess: ctx => ctx.isDirector || ctx.canManageStudents,
+    defaults: ctx => ({ full_name: '', email: '', branch_id: ctx.defaultBranchId, role: ctx.isDirector ? 'branch_manager' : 'teacher' }),
     fields: (_values, ctx) => [
       { name: 'full_name', label: 'Full name', placeholder: 'Staff or user full name', required: true },
       { name: 'email', label: 'Email address', type: 'email', placeholder: 'name@example.com', required: true },
@@ -576,13 +576,9 @@ const FORM_DEFS = {
         name: 'role',
         label: 'Account role',
         type: 'select',
-        options: [
-          ['branch_manager', 'Manager'],
-          ['accountant', 'Accountant (Good Shepherd)'],
-          ['teacher', 'Teacher'],
-          ['student', 'Student'],
-          ['parent', 'Parent']
-        ],
+        options: ctx.isDirector ? [
+          ['branch_manager', 'Manager'], ['accountant', 'Accountant (Good Shepherd)'], ['teacher', 'Teacher'], ['student', 'Student'], ['parent', 'Parent']
+        ] : [['teacher','Teacher'],['student','Student'],['parent','Parent']],
         required: true
       }
     ],
