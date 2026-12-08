@@ -532,7 +532,7 @@ const FORM_DEFS = {
   'Fees & Payments': {
     button: 'Record payment',
     title: 'Record fee payment',
-    desc: 'Payments are append-only. A unique institution/year receipt number is generated automatically when you save.'
+    desc: 'Payments are append-only. A unique institution/year receipt number is generated automatically when you save.',
     submit: 'Save payment',
     canAccess: ctx => ctx.canManageFinance,
     defaults: ctx => ({ branch_id: ctx.defaultBranchId, student_id: '', fee_account_id: '', amount: '', payment_method: 'cash', notes: '' }),
