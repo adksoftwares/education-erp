@@ -1198,7 +1198,8 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
         listRecords('classes', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
         listRecords('courses', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
         listRecords('examinations', session, { select: 'id,branch_id,name,status', order: 'created_at.desc', limit: 200 }).catch(() => []),
-        listRecords('profiles', session, { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }).catch(() => []),\n        listRecords('branch_memberships', session, { select: 'id,user_id,branch_id,role,is_active', filters: {}, limit: 1000 }).catch(() => [])
+        listRecords('profiles', session, { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }).catch(() => []),
+        listRecords('branch_memberships', session, { select: 'id,user_id,branch_id,role,is_active', filters: {}, limit: 1000 }).catch(() => [])
       ]);
       const profileById = Object.fromEntries(profiles.map(p => [p.id, p.full_name]));
       const nextLookups = {
