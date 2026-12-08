@@ -625,3 +625,28 @@ create policy "director overrides class records" on public.teacher_class_records
 for update to authenticated using (private.is_director())
 with check (private.is_director());
 
+
+create or replace function public.review_attendance_correction(
+ p_request_id uuid,p_decision text,p_review_note text default null
+) returns public.attendance_correction_requests
+language plpgsql security definer set search_path=''
+as $$
+declare v_request public.attendance_correction_requests; v_result public.attendance_correction_requests;
+begin
+ if p_decision not in ('approved','rejected') then raise exception 'Decision must be approved or rejected'; end if;
+ select * into v_request from public.attendance_correction_requests where id=p_request_id for update;
+ if not found then raise exception 'Attendance correction request not found'; end if;
+ if v_request.status<>'pending' then raise exception 'This correction request has already been reviewed'; end if;
+ if not private.can_manage_students(v_request.branch_id) then raise exception 'Not authorized to review this institution correction'; end if;
+ if p_decision='approved' then
+   update public.attendance_records set status=v_request.requested_status
+   where id=v_request.attendance_record_id and branch_id=v_request.branch_id;
+   if not found then raise exception 'Original attendance record was not found'; end if;
+ end if;
+ update public.attendance_correction_requests
+ set status=p_decision,reviewed_by=(select auth.uid()),reviewed_at=now(),review_note=p_review_note
+ where id=p_request_id returning * into v_result;
+ return v_result;
+end; $$;
+revoke all on function public.review_attendance_correction(uuid,text,text) from public;
+grant execute on function public.review_attendance_correction(uuid,text,text) to authenticated;
