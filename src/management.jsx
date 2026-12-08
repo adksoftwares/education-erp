@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus, Search, Download, CheckCircle2, AlertCircle, FileSpreadsheet, FileText,
-  X, RefreshCw, ShieldCheck, Settings, CircleHelp, UserPlus
+  X, RefreshCw, ShieldCheck, Settings, CircleHelp, UserPlus, Upload
 } from 'lucide-react';
 import {
-  isSupabaseConfigured, listRecords, getBranches, insertRecord, inviteUser
+  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser
 } from './supabase.js';
 import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 
@@ -48,12 +48,12 @@ const COLUMNS = {
 };
 
 const PAGE_ACTIONS = {
-  'Students': ['Students'],
+  'Students': ['Students', 'Enrolments'],
   'Teachers': ['Teachers'],
   'Courses & Divisions': ['Courses & Divisions', 'Classes'],
   'Timetable': ['Timetable', 'Classes'],
-  'Attendance': ['Attendance'],
-  'Examinations': ['Examinations'],
+  'Attendance': ['Attendance', 'Attendance Correction'],
+  'Examinations': ['Examinations', 'Examination Marks'],
   'Fees & Payments': ['Fees & Payments', 'Fee Account'],
   'Financial Reports': ['Fees & Payments', 'Fee Account'],
   'Teacher Payroll': ['Teacher Payroll'],
@@ -134,6 +134,33 @@ const FORM_DEFS = {
         ...(values.division_id ? { division_id: values.division_id } : {})
       }, ctx.session);
       return 'Student record saved to Supabase.';
+    }
+  },
+  'Enrolments': {
+    button: 'Enrol in class',
+    secondary: true,
+    title: 'Enrol student in class',
+    desc: 'Assign a registered student to an active class (unlocks timetable & exam visibility).',
+    submit: 'Save enrolment',
+    canAccess: ctx => ctx.canManageStudents,
+    defaults: ctx => ({ branch_id: ctx.defaultBranchId, class_id: '', student_id: '', enrolled_at: todayISO() }),
+    fields: (values, ctx) => {
+      const classes = filterByBranch(ctx.classes, values.branch_id);
+      const students = filterByBranch(ctx.students, values.branch_id);
+      return [
+        { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getManagedBranches(ctx)), required: true, resets: ['class_id', 'student_id'] },
+        { name: 'class_id', label: 'Class', type: 'select', options: classes.map(c => [c.id, c.name]), required: true },
+        { name: 'student_id', label: 'Student', type: 'select', options: students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]), required: true },
+        { name: 'enrolled_at', label: 'Enrolled date', type: 'date', required: true }
+      ];
+    },
+    submitData: async (values, ctx) => {
+      await insertRecord('class_enrolments', {
+        class_id: values.class_id,
+        student_id: values.student_id,
+        enrolled_at: values.enrolled_at || todayISO()
+      }, ctx.session);
+      return 'Student enrolled in class.';
     }
   },
   'Teachers': {
@@ -291,6 +318,47 @@ const FORM_DEFS = {
       return 'Attendance submitted.';
     }
   },
+  'Attendance Correction': {
+    button: 'Request correction',
+    secondary: true,
+    title: 'Request attendance correction',
+    desc: 'Teachers cannot overwrite submitted attendance directly; submit a correction for manager review.',
+    submit: 'Submit correction',
+    canAccess: ctx => ctx.isTeacher && (ctx.pageRecords?.length || 0) > 0,
+    defaults: ctx => ({ attendance_record_id: '', requested_status: 'present', reason: '' }),
+    fields: (_values, ctx) => {
+      const studentMap = Object.fromEntries(ctx.students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]));
+      return [
+        {
+          name: 'attendance_record_id',
+          label: 'Attendance record',
+          type: 'select',
+          options: (ctx.pageRecords || []).map(r => [r.id, `${studentMap[r.student_id] || r.student_id} (${formatDate(r.attendance_date)} · ${formatRole(r.status)})`]),
+          required: true
+        },
+        {
+          name: 'requested_status',
+          label: 'Corrected status',
+          type: 'select',
+          options: [['present', 'Present'], ['absent', 'Absent'], ['late', 'Late'], ['excused', 'Excused']],
+          required: true
+        },
+        { name: 'reason', label: 'Reason', placeholder: 'Why is this correction needed?', required: true }
+      ];
+    },
+    submitData: async (values, ctx) => {
+      const target = (ctx.pageRecords || []).find(r => r.id === values.attendance_record_id);
+      if (!target) throw new Error('Select a valid attendance record.');
+      await insertRecord('attendance_correction_requests', {
+        attendance_record_id: target.id,
+        branch_id: target.branch_id,
+        requested_by: ctx.userId,
+        requested_status: values.requested_status,
+        reason: values.reason.trim()
+      }, ctx.session);
+      return 'Attendance correction request submitted for manager review.';
+    }
+  },
   'Examinations': {
     button: 'Add examination',
     title: 'Create examination',
@@ -319,6 +387,46 @@ const FORM_DEFS = {
         ...(values.division_id ? { division_id: values.division_id } : {})
       }, ctx.session);
       return 'Examination created.';
+    }
+  },
+  'Examination Marks': {
+    button: 'Enter marks',
+    secondary: true,
+    title: 'Record examination marks',
+    desc: 'Enter or publish subject marks for a student against an examination.',
+    submit: 'Save marks',
+    canAccess: ctx => ctx.canSubmitAttendance,
+    defaults: ctx => ({ branch_id: ctx.defaultBranchId, examination_id: '', student_id: '', subject: '', marks: '', maximum_marks: '100' }),
+    fields: (values, ctx) => {
+      const branchPool = ctx.isDirector ? ctx.branches : getAllUserBranches(ctx);
+      const exams = filterByBranch(ctx.examinations || [], values.branch_id);
+      const students = filterByBranch(ctx.students, values.branch_id);
+      return [
+        { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(branchPool), required: true, resets: ['examination_id', 'student_id'] },
+        { name: 'examination_id', label: 'Examination', type: 'select', options: exams.map(e => [e.id, `${e.name} (${formatRole(e.status)})`]), required: true },
+        { name: 'student_id', label: 'Student', type: 'select', options: students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]), required: true },
+        { name: 'subject', label: 'Subject', placeholder: 'e.g. Mathematics', required: true },
+        { name: 'marks', label: 'Marks scored', type: 'number', placeholder: 'e.g. 88', required: true },
+        { name: 'maximum_marks', label: 'Maximum marks', type: 'number', placeholder: '100', required: true }
+      ];
+    },
+    submitData: async (values, ctx) => {
+      const score = Number(values.marks);
+      const max = Number(values.maximum_marks);
+      if (!(max > 0) || score < 0 || score > max) {
+        throw new Error('Marks must be between 0 and maximum marks.');
+      }
+      const exam = (ctx.examinations || []).find(e => e.id === values.examination_id);
+      await insertRecord('examination_marks', {
+        examination_id: values.examination_id,
+        student_id: values.student_id,
+        subject: values.subject.trim(),
+        marks: score,
+        maximum_marks: max,
+        entered_by: ctx.userId,
+        ...(exam?.status === 'published' ? { published_at: new Date().toISOString() } : {})
+      }, ctx.session);
+      return 'Examination marks saved.';
     }
   },
   'Fees & Payments': {
@@ -528,6 +636,322 @@ function mapRows(page, records, lookups) {
   });
 }
 
+function parseCsvText(rawText) {
+  const clean = String(rawText || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    const next = clean[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\r' && next === '\n') {
+      row.push(cell.trim());
+      if (row.some(Boolean)) rows.push(row);
+      row = [];
+      cell = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(cell.trim());
+      if (row.some(Boolean)) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell.trim());
+  if (row.some(Boolean)) rows.push(row);
+  return rows;
+}
+
+function DocumentsWorkspace({ branch, session, profile, go, onDataChange }) {
+  const [branches, setBranches] = useState([]);
+  const [divisions, setDivisions] = useState([]);
+  const [targetBranchId, setTargetBranchId] = useState('');
+  const [parsedRows, setParsedRows] = useState([]);
+  const [fileName, setFileName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+
+  useEffect(() => {
+    if (!session) return;
+    Promise.all([
+      getBranches(session).catch(() => []),
+      listRecords('divisions', session, { select: 'id,branch_id,code,name', order: 'name.asc', limit: 50 }).catch(() => [])
+    ]).then(([bList, dList]) => {
+      setBranches(bList);
+      setDivisions(dList);
+      const isDir = profile?.system_role === 'director';
+      const managed = isDir
+        ? bList
+        : bList.filter(b => (profile?.memberships || []).some(m => m.branch_id === b.id && m.role === 'branch_manager'));
+      const matched = managed.find(b => b.name === branch) || managed[0];
+      if (matched) setTargetBranchId(matched.id);
+    });
+  }, [session, branch, profile]);
+
+  const allowedBranches = useMemo(() => {
+    if (profile?.system_role === 'director') return branches;
+    return branches.filter(b => (profile?.memberships || []).some(m => m.branch_id === b.id && m.role === 'branch_manager'));
+  }, [branches, profile]);
+
+  const branchDivisions = useMemo(
+    () => divisions.filter(d => d.branch_id === targetBranchId),
+    [divisions, targetBranchId]
+  );
+
+  const handleFileChange = async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setNotice(null);
+    setFileName(file.name);
+    const text = await file.text();
+    const matrix = parseCsvText(text);
+    if (matrix.length < 2) {
+      setParsedRows([]);
+      setNotice({ tone: 'warn', text: 'CSV must contain a header row and at least one student row.' });
+      return;
+    }
+    const headers = matrix[0].map(h => h.toLowerCase().replace(/[^a-z0-9_]+/g, '_'));
+    const idxNum = headers.findIndex(h => ['student_number', 'student_id', 'id', 'admission_no'].includes(h));
+    const idxName = headers.findIndex(h => ['full_name', 'student_name', 'name'].includes(h));
+    const idxDiv = headers.findIndex(h => ['division_code', 'division', 'grade'].includes(h));
+    const idxStatus = headers.findIndex(h => h === 'status');
+
+    if (idxNum === -1 || idxName === -1) {
+      setParsedRows([]);
+      setNotice({ tone: 'warn', text: 'CSV headers must include "student_number" and "full_name". Download the sample template to check format.' });
+      return;
+    }
+
+    const validStatuses = new Set(['active', 'inactive', 'transferred', 'graduated']);
+    const preview = matrix.slice(1).map((cols, i) => {
+      const studentNumber = (cols[idxNum] || '').trim();
+      const fullName = (cols[idxName] || '').trim();
+      const divRaw = idxDiv >= 0 ? (cols[idxDiv] || '').trim() : '';
+      const rawStatus = (idxStatus >= 0 ? (cols[idxStatus] || '').trim().toLowerCase() : 'active') || 'active';
+      const divObj = branchDivisions.find(
+        d => d.code?.toLowerCase() === divRaw.toLowerCase() || d.name?.toLowerCase() === divRaw.toLowerCase()
+      );
+      let issue = '';
+      if (!studentNumber || !fullName) issue = 'Missing student_number or full_name';
+      else if (divRaw && !divObj && branchDivisions.length > 0) issue = `Unknown division "${divRaw}"`;
+      else if (!validStatuses.has(rawStatus)) issue = `Invalid status "${rawStatus}"`;
+      return {
+        rowNo: i + 1,
+        studentNumber,
+        fullName,
+        divisionLabel: divObj ? divObj.name : (divRaw || '—'),
+        divisionId: divObj?.id || null,
+        status: validStatuses.has(rawStatus) ? rawStatus : 'active',
+        issue
+      };
+    });
+    setParsedRows(preview);
+  };
+
+  const readyRows = parsedRows.filter(r => !r.issue);
+
+  const handleImport = async () => {
+    if (!targetBranchId || !readyRows.length) return;
+    setBusy(true);
+    setNotice(null);
+    let inserted = 0;
+    const failures = [];
+    for (const r of readyRows) {
+      try {
+        await insertRecord('students', {
+          student_number: r.studentNumber,
+          full_name: r.fullName,
+          branch_id: targetBranchId,
+          status: r.status,
+          imported_source: fileName || 'csv_import',
+          created_by: session?.user?.id,
+          ...(r.divisionId ? { division_id: r.divisionId } : {})
+        }, session);
+        inserted++;
+      } catch (err) {
+        failures.push(`${r.studentNumber}: ${err.message}`);
+      }
+    }
+    setBusy(false);
+    if (inserted > 0) {
+      onDataChange?.();
+    }
+    if (failures.length) {
+      setNotice({
+        tone: inserted > 0 ? 'success' : 'warn',
+        text: `Imported ${inserted} students; ${failures.length} skipped (${failures.slice(0, 2).join('; ')}).`
+      });
+    } else {
+      setNotice({ tone: 'success', text: `Successfully imported ${inserted} student ${inserted === 1 ? 'record' : 'records'} from ${fileName}.` });
+      setParsedRows([]);
+      setFileName('');
+    }
+  };
+
+  const downloadTemplate = () => {
+    const isVA = branches.find(b => b.id === targetBranchId)?.code === 'VA';
+    exportRowsCsv(
+      'student-import-template.csv',
+      ['student_number', 'full_name', 'division_code', 'status'],
+      isVA
+        ? [['VA-2026-101', 'Sample Learner', 'IELTS', 'active']]
+        : [['GS-2026-101', 'Sample Student', '', 'active']]
+    );
+    setNotice({ tone: 'success', text: 'Downloaded student-import-template.csv.' });
+  };
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow blue">SYSTEM WORKSPACE</div>
+          <h1>Document library &amp; CSV imports</h1>
+          <p>Validate and batch-import student records via CSV, download templates, or launch official report exports.</p>
+        </div>
+        <div className="heading-actions">
+          <button className="secondary" onClick={downloadTemplate}>
+            <Download size={16} /> Sample CSV Template
+          </button>
+          <button className="primary" onClick={() => go('Reports Center')}>
+            <FileText size={16} /> Open Reports Center
+          </button>
+        </div>
+      </div>
+
+      <div className="welcome-strip compact">
+        <div className="welcome-icon"><FileSpreadsheet size={20} /></div>
+        <div>
+          <b>{branch}</b>
+          <p>CSV student batch import validates branch divisions before saving directly to Supabase.</p>
+        </div>
+        <span className="live-status"><i /> IMPORT READY</span>
+      </div>
+
+      {notice && (
+        <div className={`notice ${notice.tone === 'success' ? 'success' : ''}`}>
+          {notice.tone === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+          {notice.text}
+          <button onClick={() => setNotice(null)}><X size={15} /></button>
+        </div>
+      )}
+
+      {allowedBranches.length > 0 && (
+        <section className="panel compact">
+          <div className="panel-head">
+            <div>
+              <h3>Bulk Student CSV Import</h3>
+              <p>Select target institution, upload a UTF-8 CSV file (`student_number, full_name, division_code, status`), review validation, and import.</p>
+            </div>
+          </div>
+          <div className="management-form">
+            <label>
+              Target institution
+              <select value={targetBranchId} onChange={e => { setTargetBranchId(e.target.value); setParsedRows([]); }}>
+                {allowedBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </label>
+            <label>
+              Select CSV file
+              <input type="file" accept=".csv,text/csv" onChange={handleFileChange} />
+            </label>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || !readyRows.length || !targetBranchId}
+              onClick={handleImport}
+            >
+              <Upload size={15} /> {busy ? 'Importing…' : `Import ${readyRows.length} Ready`}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {parsedRows.length > 0 && (
+        <section className="panel table-panel compact">
+          <div className="table-toolbar">
+            <div>
+              <h3>Import preview · {fileName}</h3>
+              <p>{readyRows.length} valid of {parsedRows.length} rows parsed</p>
+            </div>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>ROW</th>
+                  <th>STUDENT ID</th>
+                  <th>FULL NAME</th>
+                  <th>DIVISION</th>
+                  <th>STATUS</th>
+                  <th>VALIDATION</th>
+                </tr>
+              </thead>
+              <tbody>
+                {parsedRows.map(r => (
+                  <tr key={r.rowNo}>
+                    <td><span className="id-cell">#{r.rowNo}</span></td>
+                    <td><b>{r.studentNumber || '—'}</b></td>
+                    <td>{r.fullName || '—'}</td>
+                    <td>{r.divisionLabel}</td>
+                    <td>{formatRole(r.status)}</td>
+                    <td>
+                      <span className={`status ${r.issue ? 'pending' : 'active'}`}>
+                        {r.issue || 'Ready'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="table-bottom">
+            Showing {parsedRows.length} parsed rows
+            <span>Duplicates or RLS failures are safely skipped and reported.</span>
+          </div>
+        </section>
+      )}
+
+      <div className="info-grid">
+        <section className="panel info-card">
+          <h3>Supported CSV Import Format</h3>
+          <p>Download the sample CSV template above to prepare batch admissions cleanly.</p>
+          <div className="info-list">
+            <div><span>Required columns</span><b>student_number, full_name</b></div>
+            <div><span>Optional columns</span><b>division_code, status</b></div>
+            <div><span>VA division codes</span><b>IELTS, DIPLOMA, EVENING, ABACUS</b></div>
+          </div>
+        </section>
+        <section className="panel info-card">
+          <h3>Financial &amp; Academic Exports</h3>
+          <p>Official receipts, salary statements and report cards follow institution isolation policies.</p>
+          <div className="info-list">
+            <div><span>Audit trail</span><b>Enabled on student inserts</b></div>
+            <div><span>PDF &amp; CSV reports</span><b>Available in Reports Center</b></div>
+            <div><span>Role enforcement</span><b>PostgreSQL RLS active</b></div>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
 function StaticSystemPage({ page, branch, profile, go }) {
   const configs = {
     'Documents': {
@@ -692,11 +1116,14 @@ function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmit, onCl
 }
 
 export function ManagementWorkspace(props) {
-  const { page, branch, session, profile, go } = props;
+  const { page, branch, session, profile, go, onDataChange } = props;
   if (page === 'Reports Center') {
     return <ReportsCenter branch={branch} session={session} profile={profile} />;
   }
-  if (page === 'Documents' || page === 'Settings' || page === 'Help & Support') {
+  if (page === 'Documents') {
+    return <DocumentsWorkspace branch={branch} session={session} profile={profile} go={go} onDataChange={onDataChange} />;
+  }
+  if (page === 'Settings' || page === 'Help & Support') {
     return <StaticSystemPage page={page} branch={branch} profile={profile} go={go} />;
   }
   return <ManagementTableWorkspace {...props} />;
@@ -711,9 +1138,11 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const recordsSelect = isFamilyFeeView ? '*' : (meta.select || '*');
 
   const [rows, setRows] = useState([]);
-  const [lookups, setLookups] = useState({ branches: [], divisions: [], students: [], teachers: [], classes: [], courses: [], profiles: [] });
+  const [rawRecords, setRawRecords] = useState([]);
+  const [lookups, setLookups] = useState({ branches: [], divisions: [], students: [], teachers: [], classes: [], courses: [], examinations: [], profiles: [] });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [rowBusyKey, setRowBusyKey] = useState('');
   const [error, setError] = useState('');
   const [activeFormKey, setActiveFormKey] = useState('');
   const [formValues, setFormValues] = useState({});
@@ -732,6 +1161,9 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     const isBranchManager = memberships.some(
       m => m.role === 'branch_manager' && (!selectedBranchObj || m.branch_id === selectedBranchObj.id)
     );
+    const isTeacher = memberships.some(
+      m => m.role === 'teacher' && (!selectedBranchObj || m.branch_id === selectedBranchObj.id)
+    );
     const canManageFinance = isDirector || memberships.some(m => {
       const b = lookups.branches.find(x => x.id === m.branch_id);
       const matchesBranch = !selectedBranchObj || m.branch_id === selectedBranchObj.id;
@@ -739,38 +1171,41 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     });
     return {
       ...lookups,
+      pageRecords: rawRecords,
       teacherLabel,
       session,
       userId: session?.user?.id,
       isDirector,
+      isTeacher,
       memberships,
       defaultBranchId: selectedBranchObj?.id || (lookups.branches.length === 1 ? lookups.branches[0].id : ''),
       canManageStudents: isDirector || isBranchManager,
       canManageFinance,
       canSubmitAttendance: isDirector || isBranchManager || memberships.some(m => m.role === 'teacher')
     };
-  }, [lookups, session, isDirector, memberships, selectedBranchObj]);
+  }, [lookups, rawRecords, session, isDirector, memberships, selectedBranchObj]);
 
   const load = useCallback(async () => {
     if (!session || !isSupabaseConfigured) return;
     setLoading(true);
     setError('');
     try {
-      const [branches, divisions, students, teachers, classes, courses, profiles] = await Promise.all([
+      const [branches, divisions, students, teachers, classes, courses, examinations, profiles] = await Promise.all([
         getBranches(session),
         listRecords('divisions', session, { select: 'id,branch_id,code,name', order: 'name.asc', limit: 50 }).catch(() => []),
         listRecords('students', session, { select: 'id,branch_id,student_number,full_name', order: 'full_name.asc', limit: 500 }).catch(() => []),
         listRecords('teachers', session, { select: 'id,branch_id,user_id,employee_number', order: 'employee_number.asc', limit: 300 }).catch(() => []),
         listRecords('classes', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
         listRecords('courses', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
+        listRecords('examinations', session, { select: 'id,branch_id,name,status', order: 'created_at.desc', limit: 200 }).catch(() => []),
         listRecords('profiles', session, { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }).catch(() => [])
       ]);
       const profileById = Object.fromEntries(profiles.map(p => [p.id, p.full_name]));
       const nextLookups = {
-        branches, divisions, students, teachers, classes, courses, profiles,
+        branches, divisions, students, teachers, classes, courses, examinations, profiles,
         teacherLabel: t => (profileById[t.user_id] ? `${t.employee_number} · ${profileById[t.user_id]}` : t.employee_number)
       };
-      setLookups({ branches, divisions, students, teachers, classes, courses, profiles });
+      setLookups({ branches, divisions, students, teachers, classes, courses, examinations, profiles });
       const selected = branches.find(x => x.name === branch);
       const filters = {};
       if (selected && recordsTable !== 'branches' && recordsTable !== 'notifications') {
@@ -782,6 +1217,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
         order: meta.order || 'created_at.desc',
         limit: 500
       });
+      setRawRecords(data);
       setRows(mapRows(page, data, nextLookups));
     } catch (e) {
       setError(e.message || 'Unable to load records.');
@@ -793,6 +1229,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   useEffect(() => {
     setNotice(null);
     setActiveFormKey('');
+    setRawRecords([]);
     setRows([]);
     load();
   }, [load]);
@@ -823,9 +1260,9 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     try {
       const successText = await def.submitData(formValues, ctx);
       setActiveFormKey('');
-      setNotice({ tone: 'success', text: successText });
       await load();
       onDataChange?.();
+      setNotice({ tone: 'success', text: successText });
     } catch (e) {
       setNotice({ tone: 'warn', text: e.message || 'Unable to save record.' });
     } finally {
@@ -834,10 +1271,69 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   };
 
   const cols = COLUMNS[page] || COLUMNS['Users & Roles'];
-  const visible = useMemo(
-    () => rows.filter(r => r.join(' ').toLowerCase().includes((query || '').toLowerCase())),
-    [rows, query]
+  const rowEntries = useMemo(
+    () => rows.map((cells, idx) => ({ cells, raw: rawRecords[idx] })).filter(entry => entry.cells.join(' ').toLowerCase().includes((query || '').toLowerCase())),
+    [rows, rawRecords, query]
   );
+  const visible = useMemo(() => rowEntries.map(e => e.cells), [rowEntries]);
+
+  const getRowActions = raw => {
+    if (!raw?.id) return [];
+    const actions = [];
+    if (page === 'Approvals' && ctx.canManageStudents && raw.status === 'pending') {
+      actions.push(
+        { label: 'Approve', tone: 'approve', table: 'approval_requests', patch: { status: 'approved', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Approval request approved.' },
+        { label: 'Reject', tone: 'reject', table: 'approval_requests', patch: { status: 'rejected', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Approval request rejected.' }
+      );
+    } else if (page === 'Teacher Payroll' && ctx.canManageStudents) {
+      if (raw.status === 'draft') actions.push({ label: 'Approve', tone: 'approve', table: 'salary_statements', patch: { status: 'manager_approved' }, msg: 'Salary statement manager-approved.' });
+      if (raw.status === 'manager_approved' && ctx.isDirector) actions.push({ label: 'Authorize', tone: 'approve', table: 'salary_statements', patch: { status: 'director_authorized', authorized_by: ctx.userId }, msg: 'Salary statement authorized by Director.' });
+      if (raw.status === 'director_authorized' && ctx.isDirector) actions.push({ label: 'Mark Paid', tone: 'approve', table: 'salary_statements', patch: { status: 'paid' }, msg: 'Salary statement marked paid.' });
+    } else if (page === 'Examinations' && ctx.canManageStudents) {
+      if (raw.status === 'draft') actions.push({ label: 'Publish', tone: 'approve', table: 'examinations', patch: { status: 'published' }, msg: 'Examination published.' });
+      if (raw.status === 'published') actions.push({ label: 'Complete', tone: '', table: 'examinations', patch: { status: 'completed' }, msg: 'Examination marked completed.' });
+    } else if (page === 'Students' && ctx.canManageStudents) {
+      const next = raw.status === 'active' ? 'inactive' : 'active';
+      actions.push({ label: next === 'active' ? 'Activate' : 'Set Inactive', tone: next === 'active' ? 'approve' : 'reject', table: 'students', patch: { status: next }, msg: `Student status updated to ${next}.` });
+    } else if (page === 'Teachers' && ctx.canManageStudents) {
+      const next = raw.employment_status === 'active' ? 'on_leave' : 'active';
+      actions.push({ label: next === 'active' ? 'Activate' : 'Set On Leave', tone: next === 'active' ? 'approve' : '', table: 'teachers', patch: { employment_status: next }, msg: `Teacher status updated to ${formatRole(next)}.` });
+    } else if (page === 'Courses & Divisions' && ctx.canManageStudents) {
+      const next = !raw.is_active;
+      actions.push({ label: next ? 'Activate' : 'Deactivate', tone: next ? 'approve' : 'reject', table: 'courses', patch: { is_active: next }, msg: `Course ${next ? 'activated' : 'deactivated'}.` });
+    } else if (page === 'Notifications' && !raw.read_at) {
+      actions.push({ label: 'Mark read', tone: 'approve', table: 'notifications', patch: { read_at: new Date().toISOString() }, msg: 'Notification marked as read.' });
+    }
+    return actions;
+  };
+
+  const hasRowActions = rowEntries.some(e => getRowActions(e.raw).length > 0);
+
+  const handleRowAction = async (raw, act) => {
+    const key = `${raw.id}:${act.label}`;
+    setRowBusyKey(key);
+    try {
+      const updatedRes = await updateRecord(act.table, { id: `eq.${raw.id}` }, act.patch, ctx.session);
+      const updated = Array.isArray(updatedRes) ? updatedRes[0] : updatedRes;
+      if (updated?.id) {
+        const nextRecords = rawRecords.map(item => (item.id === updated.id ? { ...item, ...updated } : item));
+        const profileById = Object.fromEntries(lookups.profiles.map(p => [p.id, p.full_name]));
+        const nextLookups = {
+          ...lookups,
+          teacherLabel: t => (profileById[t.user_id] ? `${t.employee_number} · ${profileById[t.user_id]}` : t.employee_number)
+        };
+        setRawRecords(nextRecords);
+        setRows(mapRows(page, nextRecords, nextLookups));
+      }
+      await load();
+      onDataChange?.();
+      setNotice({ tone: 'success', text: act.msg });
+    } catch (e) {
+      setNotice({ tone: 'warn', text: e.message || 'Unable to update record.' });
+    } finally {
+      setRowBusyKey('');
+    }
+  };
 
   const handleExport = format => {
     if (!visible.length) {
@@ -959,29 +1455,52 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
         <div className="table-scroll">
           <table>
             <thead>
-              <tr>{cols.map(x => <th key={x}>{x.toUpperCase()}</th>)}</tr>
+              <tr>
+                {cols.map(x => <th key={x}>{x.toUpperCase()}</th>)}
+                {hasRowActions && <th>ACTIONS</th>}
+              </tr>
             </thead>
             <tbody>
-              {visible.map((r, i) => (
-                <tr key={i}>
-                  {r.map((v, j) => (
-                    <td key={j}>
-                      {j === 0 ? (
-                        <span className="id-cell">{String(v ?? '—')}</span>
-                      ) : j === r.length - 1 ? (
-                        <span className={'status ' + (/pending|inactive|unread|draft|rejected|leave|absent|late/i.test(String(v)) ? 'pending' : 'active')}>
-                          {String(v ?? '—')}
-                        </span>
-                      ) : (
-                        <b>{String(v ?? '—')}</b>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {rowEntries.map((entry, i) => {
+                const r = entry.cells;
+                const actions = hasRowActions ? getRowActions(entry.raw) : [];
+                return (
+                  <tr key={entry.raw?.id || i}>
+                    {r.map((v, j) => (
+                      <td key={j}>
+                        {j === 0 ? (
+                          <span className="id-cell">{String(v ?? '—')}</span>
+                        ) : j === r.length - 1 ? (
+                          <span className={'status ' + (/pending|inactive|unread|draft|rejected|leave|absent|late/i.test(String(v)) ? 'pending' : 'active')}>
+                            {String(v ?? '—')}
+                          </span>
+                        ) : (
+                          <b>{String(v ?? '—')}</b>
+                        )}
+                      </td>
+                    ))}
+                    {hasRowActions && (
+                      <td>
+                        <div className="row-actions">
+                          {actions.map(act => (
+                            <button
+                              key={act.label}
+                              className={`row-btn ${act.tone}`}
+                              disabled={Boolean(rowBusyKey)}
+                              onClick={() => handleRowAction(entry.raw, act)}
+                            >
+                              {rowBusyKey === `${entry.raw?.id}:${act.label}` ? '…' : act.label}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
               {!visible.length && !loading && (
                 <tr>
-                  <td colSpan={cols.length} style={{ textAlign: 'center', padding: 30 }}>
+                  <td colSpan={cols.length + (hasRowActions ? 1 : 0)} style={{ textAlign: 'center', padding: 30 }}>
                     No records found for this branch.
                   </td>
                 </tr>

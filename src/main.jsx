@@ -12,7 +12,7 @@ import { ManagementWorkspace } from './management.jsx';
 import { RoleDashboard } from './role-dashboard.jsx';
 import {
   signIn, restoreSession, signOut, getWorkspaceProfile,
-  setAccountPassword, getBranches, listRecords, hasSavedSession, getCachedWorkspace
+  setAccountPassword, requestPasswordReset, getBranches, listRecords, hasSavedSession, getCachedWorkspace
 } from './supabase.js';
 
 const DEFAULT_BRANCHES = ['All branches', 'Good Shepherd International School', 'Victorian Academy'];
@@ -103,6 +103,8 @@ function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [forgotMode, setForgotMode] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [profile, setProfile] = useState(() => initial?.profile || null);
   const [session, setSession] = useState(() => initial?.session || null);
@@ -406,24 +408,60 @@ function App() {
             <div className="brand-mark dark">GS<span>+</span>VA</div>
             <span className="secure"><ShieldCheck size={14} /> SECURE LOGIN</span>
           </div>
-          <form className="login-form" onSubmit={handleSignIn}>
-            <div className="eyebrow blue">WELCOME BACK</div>
-            <h2>Sign in to your workspace</h2>
-            <p className="muted">Enter your account details to continue.</p>
-            <label>Email or username</label>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
-            <label>Password</label>
-            <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
-            <div className="login-row">
-              <label className="remember"><input type="checkbox" defaultChecked /> Remember me</label>
-              <a href="#forgot" onClick={e => e.preventDefault()}>Forgot password?</a>
-            </div>
-            <button type="submit" className="primary full" disabled={authBusy || !email || !password}>
-              {authBusy ? 'Signing in…' : 'Sign in'} <ChevronRight size={17} />
-            </button>
-            {authError && <div className="auth-error">{authError}</div>}
-            <div className="demo-note"><ShieldCheck size={15} /> Secure sign-in · Supabase Auth</div>
-          </form>
+          {forgotMode ? (
+            <form
+              className="login-form"
+              onSubmit={async e => {
+                e.preventDefault();
+                setAuthBusy(true);
+                setAuthError('');
+                setAuthNotice('');
+                try {
+                  await requestPasswordReset(email);
+                  setAuthNotice('Password reset instructions have been sent if an account exists for that email.');
+                } catch (err) {
+                  setAuthError(err.message || 'Unable to send reset email.');
+                } finally {
+                  setAuthBusy(false);
+                }
+              }}
+            >
+              <div className="eyebrow blue">ACCOUNT RECOVERY</div>
+              <h2>Reset your password</h2>
+              <p className="muted">Enter your registered email address to receive a password recovery link.</p>
+              <label>Email address</label>
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
+              <div className="login-row">
+                <span />
+                <a href="#login" onClick={e => { e.preventDefault(); setForgotMode(false); setAuthError(''); setAuthNotice(''); }}>Back to sign in</a>
+              </div>
+              <button type="submit" className="primary full" disabled={authBusy || !email}>
+                {authBusy ? 'Sending link…' : 'Send reset link'} <ChevronRight size={17} />
+              </button>
+              {authNotice && <div className="notice success" style={{ marginTop: 12 }}><CheckCircle2 size={15} /> {authNotice}</div>}
+              {authError && <div className="auth-error">{authError}</div>}
+              <div className="demo-note"><ShieldCheck size={15} /> Recovery links expire automatically · Supabase Auth</div>
+            </form>
+          ) : (
+            <form className="login-form" onSubmit={handleSignIn}>
+              <div className="eyebrow blue">WELCOME BACK</div>
+              <h2>Sign in to your workspace</h2>
+              <p className="muted">Enter your account details to continue.</p>
+              <label>Email or username</label>
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
+              <label>Password</label>
+              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
+              <div className="login-row">
+                <label className="remember"><input type="checkbox" defaultChecked /> Remember me</label>
+                <a href="#forgot" onClick={e => { e.preventDefault(); setForgotMode(true); setAuthError(''); setAuthNotice(''); }}>Forgot password?</a>
+              </div>
+              <button type="submit" className="primary full" disabled={authBusy || !email || !password}>
+                {authBusy ? 'Signing in…' : 'Sign in'} <ChevronRight size={17} />
+              </button>
+              {authError && <div className="auth-error">{authError}</div>}
+              <div className="demo-note"><ShieldCheck size={15} /> Secure sign-in · Supabase Auth</div>
+            </form>
+          )}
           <div className="login-bottom">© 2026 Education Management System <span>Privacy · Support</span></div>
         </div>
       </div>
