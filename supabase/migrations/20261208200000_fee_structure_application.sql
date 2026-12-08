@@ -47,8 +47,11 @@ begin
   where id = p_fee_structure_id
   for share;
 
-  if not found or not v_fee.is_active then
-    raise exception 'The selected fee structure does not exist or is inactive';
+  if not found then
+    raise exception 'The selected fee structure does not exist';
+  end if;
+  if not v_fee.is_active then
+    raise exception 'The selected fee structure is inactive';
   end if;
   if not private.can_manage_finance(v_fee.branch_id) then
     raise exception 'You are not authorized to apply this institution fee structure';
