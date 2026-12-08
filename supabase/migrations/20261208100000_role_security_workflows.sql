@@ -449,3 +449,11 @@ for select to authenticated using (
    and exists(select 1 from public.examinations e where e.id=examination_id and e.status='published')
    and private.is_linked_student(student_id))
 );
+
+-- Teachers submit lesson completion for approval; only managers can approve it.
+create policy "assigned teachers submit class delivery for approval" on public.teacher_class_records
+for insert to authenticated with check (
+ teacher_id in (select t.id from public.teachers t where t.user_id=(select auth.uid()) and t.branch_id=teacher_class_records.branch_id)
+ and status='pending_approval' and approved_by is null
+ and private.is_assigned_teacher(branch_id,class_id)
+);
