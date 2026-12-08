@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Plus, Search, Download, CheckCircle2, AlertCircle, FileSpreadsheet,
+  Plus, Search, Download, CheckCircle2, AlertCircle, FileSpreadsheet, FileText,
   X, RefreshCw, ShieldCheck, Settings, CircleHelp, UserPlus
 } from 'lucide-react';
 import {
   isSupabaseConfigured, listRecords, getBranches, insertRecord, inviteUser
 } from './supabase.js';
+import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 
 const MODULES = {
   'Students': { title: 'Student directory', desc: 'Student registrations and branch-linked records.', table: 'students' },
@@ -610,6 +611,11 @@ function StaticSystemPage({ page, branch, profile, go }) {
           <p>{cfg.desc}</p>
         </div>
         <div className="heading-actions">
+          {page === 'Documents' && (
+            <button className="primary" onClick={() => go('Reports Center')}>
+              <FileText size={16} /> Open Reports Center
+            </button>
+          )}
           <button className="secondary" onClick={() => go('Dashboard')}>Back to dashboard</button>
         </div>
       </div>
@@ -685,29 +691,18 @@ function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmit, onCl
   );
 }
 
-function csvCell(value) {
-  const text = String(value ?? '');
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
-
-function downloadCsv(filename, cols, rows) {
-  const lines = [cols.map(csvCell).join(','), ...rows.map(r => r.map(csvCell).join(','))];
-  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function ManagementWorkspace({ page, branch, query, setQuery, session, profile, go, onDataChange }) {
+export function ManagementWorkspace(props) {
+  const { page, branch, session, profile, go } = props;
+  if (page === 'Reports Center') {
+    return <ReportsCenter branch={branch} session={session} profile={profile} />;
+  }
   if (page === 'Documents' || page === 'Settings' || page === 'Help & Support') {
     return <StaticSystemPage page={page} branch={branch} profile={profile} go={go} />;
   }
+  return <ManagementTableWorkspace {...props} />;
+}
+
+function ManagementTableWorkspace({ page, branch, query, setQuery, session, profile, go, onDataChange }) {
 
   const meta = MODULES[page] || MODULES['Users & Roles'];
   const accountRole = profile?.system_role === 'director' ? 'director' : (profile?.memberships?.[0]?.role || 'student');
@@ -844,14 +839,28 @@ export function ManagementWorkspace({ page, branch, query, setQuery, session, pr
     [rows, query]
   );
 
-  const handleExport = () => {
+  const handleExport = format => {
     if (!visible.length) {
       setNotice({ tone: 'warn', text: 'No records in the current view to export.' });
       return;
     }
     const slug = `${page}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const filename = `${slug}-${todayISO()}.csv`;
-    downloadCsv(filename, cols, visible);
+    const filename = `${slug}-${todayISO()}.${format}`;
+    if (format === 'pdf') {
+      exportRowsPdf({
+        filename,
+        title: meta.title,
+        subtitle: meta.desc,
+        branch,
+        author: profile?.full_name || profile?.email || 'Education ERP User',
+        dateRange: query ? `Filtered ("${query}")` : 'Current view',
+        columns: cols,
+        rows: visible,
+        summaryPairs: [['Module', page], ['Records Exported', visible.length], ['Branch Scope', branch]]
+      });
+    } else {
+      exportRowsCsv(filename, cols, visible);
+    }
     setNotice({ tone: 'success', text: `Exported ${visible.length} ${visible.length === 1 ? 'record' : 'records'} to ${filename}.` });
   };
 
@@ -864,8 +873,16 @@ export function ManagementWorkspace({ page, branch, query, setQuery, session, pr
           <p>{meta.desc}</p>
         </div>
         <div className="heading-actions">
-          <button className="secondary" onClick={handleExport}>
-            <Download size={16} /> Export CSV
+          {page === 'Financial Reports' && (
+            <button className="secondary" onClick={() => go('Reports Center')}>
+              <FileText size={16} /> All Reports (PDF/CSV)
+            </button>
+          )}
+          <button className="secondary" onClick={() => handleExport('csv')}>
+            <FileSpreadsheet size={16} /> Export CSV
+          </button>
+          <button className="secondary" onClick={() => handleExport('pdf')}>
+            <Download size={16} /> Export PDF
           </button>
           {availableActions.map(key => {
             const def = FORM_DEFS[key];
