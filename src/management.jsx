@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {Plus,Search,Download,CheckCircle2,AlertCircle,FileSpreadsheet,X,RefreshCw} from 'lucide-react';
-import {isSupabaseConfigured,listRecords,getBranches,insertRecord} from './supabase.js';
+import {isSupabaseConfigured,listRecords,getBranches,insertRecord,inviteUser} from './supabase.js';
 
 const modules={
  'Students':{title:'Student directory',desc:'Student registrations and branch-linked records.',table:'students'},
@@ -28,7 +28,7 @@ const columns={
  'Teachers':['Employee ID','Teacher account','Branch','Qualifications','Status'],
  'Courses & Divisions':['Course code','Course / division','Branch','Division ID','Status'],
  'Examinations':['Exam','Branch ID','Division ID','Date','Status'],
- 'Fees & Payments':['Receipt','Student ID','Branch ID','Amount','Payment method'],
+ 'Fees & Payments':['Receipt / Fee','Student ID','Description','Amount','Due / Paid date'],
  'Timetable':['Subject','Class ID','Teacher ID','Starts','Ends'],
  'Attendance':['Student ID','Class ID','Date','Status','Marked by'],
  'Teacher Payroll':['Teacher ID','Period','Completed classes','Gross amount','Status'],
@@ -47,6 +47,7 @@ function mapRows(page,records,branches){
   if(page==='Teachers')return [r.employee_number,r.user_id,branch,r.qualifications||'—',r.employment_status];
   if(page==='Courses & Divisions')return [r.course_code||'—',r.name,branch,r.division_id||'—',r.is_active?'Active':'Inactive'];
   if(page==='Examinations')return [r.name,branch,r.division_id||'—',r.exam_date||'—',r.status];
+  if(page==='Fees & Payments'&&!r.receipt_number)return [r.id,r.student_id,r.description,'Rs. '+r.amount_due,r.due_date||'—'];
   if(page==='Fees & Payments'||page==='Financial Reports')return [r.receipt_number,r.student_id,branch,'Rs. '+r.amount,r.payment_method||r.paid_at];
   if(page==='Timetable')return [r.subject,r.class_id,r.teacher_id,r.starts_at,r.ends_at];
   if(page==='Attendance')return [r.student_id,r.class_id,r.attendance_date,r.status,r.marked_by];
@@ -60,14 +61,19 @@ function mapRows(page,records,branches){
  });
 }
 export function ManagementWorkspace({page,branch,query,setQuery,session,profile}){
- const meta=modules[page]||modules['Users & Roles']; const [rows,setRows]=useState([]); const [branches,setBranches]=useState([]); const [loading,setLoading]=useState(false); const [error,setError]=useState(''); const [show,setShow]=useState(false); const [draft,setDraft]=useState({student_number:'',full_name:'',branch_id:'',status:'active'}); const [message,setMessage]=useState('');
+ const meta=modules[page]||modules['Users & Roles'];
+ const accountRole=profile?.system_role==='director'?'director':(profile?.memberships?.[0]?.role||'student');
+ const recordsTable=page==='Fees & Payments'&&(accountRole==='student'||accountRole==='parent')?'student_fee_accounts':meta.table; const [rows,setRows]=useState([]); const [branches,setBranches]=useState([]); const [loading,setLoading]=useState(false); const [error,setError]=useState(''); const [show,setShow]=useState(false); const [draft,setDraft]=useState({student_number:'',full_name:'',branch_id:'',status:'active'}); const [message,setMessage]=useState('');
  const isDirector=profile?.system_role==='director';
+ const [accountDraft,setAccountDraft]=useState({full_name:'',email:'',branch_id:'',role:'branch_manager'});
+ const [inviteBusy,setInviteBusy]=useState(false);
  const memberships=profile?.memberships||[];
  const canAddStudent=isDirector||memberships.some(m=>m.role==='branch_manager'&&(branch==='All branches'||branches.find(b=>b.id===m.branch_id)?.name===branch));
- const load=async()=>{if(!session||!isSupabaseConfigured)return;setLoading(true);setError('');try{const b=await getBranches(session);setBranches(b);const selected=b.find(x=>x.name===branch);const filters={};if(selected)filters.branch_id='eq.'+selected.id;const data=await listRecords(meta.table,session,{filters,order:'created_at.desc',limit:500});setRows(mapRows(page,data,b));}catch(e){setError(e.message||'Unable to load records.');}finally{setLoading(false);}};
+ const load=async()=>{if(!session||!isSupabaseConfigured)return;setLoading(true);setError('');try{const b=await getBranches(session);setBranches(b);const selected=b.find(x=>x.name===branch);const filters={};if(selected)filters.branch_id='eq.'+selected.id;const data=await listRecords(recordsTable,session,{filters,order:'created_at.desc',limit:500});setRows(mapRows(page,data,b));}catch(e){setError(e.message||'Unable to load records.');}finally{setLoading(false);}};
  useEffect(()=>{load();},[page,branch,session?.access_token]);
  const student=page==='Students'; const cols=columns[page]||columns['Users & Roles'];
  const visible=useMemo(()=>rows.filter(r=>r.join(' ').toLowerCase().includes((query||'').toLowerCase())),[rows,query]);
+ const createAccount=async()=>{if(!accountDraft.full_name.trim()||!accountDraft.email.trim()||!accountDraft.branch_id){setMessage('Name, email and institution are required.');return;}setInviteBusy(true);try{const result=await inviteUser(accountDraft,session);setMessage('Invitation sent to '+result.email+'. The user must accept the email invitation and set a password before signing in.');setAccountDraft({full_name:'',email:'',branch_id:'',role:'branch_manager'});await load();}catch(e){setMessage(e.message||'Unable to invite user.');}finally{setInviteBusy(false);}};
  const addStudent=async()=>{if(!draft.student_number.trim()||!draft.full_name.trim()||!draft.branch_id){setMessage('Student number, name and branch are required.');return;}try{await insertRecord('students',{...draft,created_by:session.user.id},session);setShow(false);setDraft({student_number:'',full_name:'',branch_id:'',status:'active'});setMessage('Student record saved successfully.');await load();}catch(e){setMessage(e.message||'Unable to save student.');}};
  const sampleMode=!isSupabaseConfigured;
  const displayRows=sampleMode?(demo[page]||[]):visible;
@@ -75,6 +81,7 @@ export function ManagementWorkspace({page,branch,query,setQuery,session,profile}
  <div className="welcome-strip compact"><div className="welcome-icon"><FileSpreadsheet size={20}/></div><div><b>{branch}</b><p>{sampleMode?'Sample preview only · Connect a Supabase project for live records.':'Live database workspace · Access is enforced by Supabase row-level security.'}</p></div><span className="live-status"><i/> {sampleMode?'PREVIEW':'CONNECTED'}</span></div>
  {message&&<div className="notice"><AlertCircle size={16}/>{message}<button onClick={()=>setMessage('')}><X size={15}/></button></div>}
  {error&&<div className="notice"><AlertCircle size={16}/>{error}<button onClick={load}><RefreshCw size={14}/> Retry</button></div>}
+ {page==='Users & Roles'&&isDirector&&<section className="panel" style={{marginBottom:15}}><div className="panel-head"><div><h3>Create an individual account</h3><p>Send a secure sign-in invitation and assign one institution and role.</p></div></div><div className="management-form"><label>Full name<input value={accountDraft.full_name} onChange={e=>setAccountDraft(v=>({...v,full_name:e.target.value}))} placeholder="Staff or user full name"/></label><label>Email address<input type="email" value={accountDraft.email} onChange={e=>setAccountDraft(v=>({...v,email:e.target.value}))} placeholder="name@example.com"/></label><label>Institution<select value={accountDraft.branch_id} onChange={e=>setAccountDraft(v=>({...v,branch_id:e.target.value}))}><option value="">Select institution</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>Account role<select value={accountDraft.role} onChange={e=>setAccountDraft(v=>({...v,role:e.target.value}))}><option value="branch_manager">Manager</option><option value="accountant">Accountant (Good Shepherd)</option><option value="teacher">Teacher</option><option value="student">Student</option><option value="parent">Parent</option></select></label><button className="primary" disabled={inviteBusy||!accountDraft.branch_id||!accountDraft.email||!accountDraft.full_name} onClick={createAccount}>{inviteBusy?'Sending invitation…':'Create account & send invitation'} <CheckCircle2 size={15}/></button></div></section>}
  {show&&student&&<section className="panel" style={{marginBottom:15}}><div className="panel-head"><div><h3>Register student</h3><p>New student registration is saved to the selected institution.</p></div><button className="more-btn" onClick={()=>setShow(false)}><X/></button></div><div className="management-form"><label>Student number<input value={draft.student_number} onChange={e=>setDraft(v=>({...v,student_number:e.target.value}))} placeholder="e.g. GS-2026-001"/></label><label>Full name<input value={draft.full_name} onChange={e=>setDraft(v=>({...v,full_name:e.target.value}))} placeholder="Student full name"/></label><label>Institution<select value={draft.branch_id} onChange={e=>setDraft(v=>({...v,branch_id:e.target.value}))}><option value="">Select institution</option>{branches.filter(b=>isDirector||memberships.some(m=>m.branch_id===b.id&&m.role==='branch_manager')).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>Status<select value={draft.status} onChange={e=>setDraft(v=>({...v,status:e.target.value}))}><option value="active">Active</option><option value="inactive">Inactive</option></select></label><button className="primary" onClick={addStudent}>Save registration <CheckCircle2 size={15}/></button></div></section>}
  <section className="panel table-panel"><div className="table-toolbar"><div><h3>{student?'Student records':meta.title}</h3><p>{loading?'Loading records…':displayRows.length+' records in this view'}</p></div><div className="table-actions">{student&&<div className="search-box"><Search size={16}/><input value={query||''} onChange={e=>setQuery(e.target.value)} placeholder="Search records..."/></div>}<button className="secondary small" onClick={load}><RefreshCw size={15}/> Refresh</button></div></div><div className="table-scroll"><table><thead><tr>{cols.map(x=><th key={x}>{x.toUpperCase()}</th>)}</tr></thead><tbody>{displayRows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{j===0?<span className="id-cell">{String(v??'—')}</span>:j===r.length-1?<span className={'status '+(String(v).toLowerCase().includes('pending')?'pending':'active')}>{String(v??'—')}</span>:<b>{String(v??'—')}</b>}</td>)}</tr>)}{!displayRows.length&&!loading&&<tr><td colSpan={cols.length} style={{textAlign:'center',padding:30}}>{sampleMode?'No preview records for this module.':'No records found for this branch.'}</td></tr>}</tbody></table></div><div className="table-bottom">Showing {displayRows.length} records <span>{sampleMode?'Demo data is not saved.':'Records are loaded from the authenticated database.'}</span></div></section>
  </>;
