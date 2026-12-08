@@ -18,14 +18,14 @@ import {
 const DEFAULT_BRANCHES = ['All branches', 'Good Shepherd International School', 'Victorian Academy'];
 const NAV = [
   { group: 'OVERVIEW', items: [['Dashboard', LayoutDashboard], ['Branches', Building2], ['Users & Roles', ShieldCheck]] },
-  { group: 'ACADEMICS', items: [['Students', GraduationCap], ['Teachers', Users], ['Courses & Divisions', BookOpen], ['Classes', BookOpen], ['Timetable', CalendarDays], ['Attendance', ClipboardCheck], ['Attendance Corrections', ClipboardCheck], ['Class Delivery', ClipboardCheck], ['Examinations', FileText]] },
+  { group: 'ACADEMICS', items: [['Students', GraduationCap], ['Teachers', Users], ['Courses & Divisions', BookOpen], ['Classes', BookOpen], ['Enrolments', GraduationCap], ['Teacher Assignments', Users], ['Timetable', CalendarDays], ['Attendance', ClipboardCheck], ['Attendance Corrections', ClipboardCheck], ['Class Delivery', ClipboardCheck], ['Examinations', FileText]] },
   { group: 'FINANCE', items: [['Fees & Payments', Wallet], ['Fee Structures', FileText], ['Teacher Payroll', BadgeDollarSign], ['Financial Reports', FileSpreadsheet], ['Reports Center', FileText]] },
   { group: 'SYSTEM', items: [['Documents', FileText], ['Notifications', Bell], ['Audit Trail', ShieldCheck], ['Settings', Settings]] }
 ];
 
 const ROLE_PAGES = {
-  director: ['Dashboard', 'Branches', 'Users & Roles', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Audit Trail', 'Settings', 'Approvals'],
-  branch_manager: ['Dashboard', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Approvals', 'Users & Roles'],
+  director: ['Dashboard', 'Branches', 'Users & Roles', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Enrolments', 'Teacher Assignments', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Audit Trail', 'Settings', 'Approvals'],
+  branch_manager: ['Dashboard', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Enrolments', 'Teacher Assignments', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Approvals', 'Users & Roles'],
   accountant: ['Dashboard', 'Fees & Payments', 'Fee Structures', 'Financial Reports', 'Reports Center', 'Notifications'],
   teacher: ['Dashboard', 'Timetable', 'Attendance', 'Class Delivery', 'Examinations', 'Teacher Payroll', 'Reports Center', 'Notifications'],
   student: ['Dashboard', 'Timetable', 'Attendance', 'Examinations', 'Fees & Payments', 'Reports Center', 'Notifications'],
