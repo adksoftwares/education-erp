@@ -16,7 +16,8 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 - Branch switcher for Good Shepherd International School and Victorian Academy.
 - Supabase Auth sign-in, session restoration/refresh and sign-out.
 - Authenticated PostgREST data-access helpers and branch-aware live record loading.
-- Student directory reads live student records; authorized branch managers/director can register students.
+- Student directory reads live student records; authorized branch managers/director can register and edit student profiles.
+- Authorized branch managers/director can edit teacher employment profiles without changing account identity or institution assignment.
 - Demo previews are explicitly labelled and are not presented as saved database records.
 - Management workspaces are scaffolded for teachers, courses/divisions, timetable, attendance, examinations, fees/payments, payroll, reports, documents, notifications, audit trail and approvals.
 
