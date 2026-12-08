@@ -365,17 +365,17 @@ const FORM_DEFS = {
         throw new Error('Choose a valid start and end time. The end must be after the start.');
       }
       try {
-      await insertRecord('timetable_entries', {
-        branch_id: values.branch_id,
-        class_id: values.class_id,
-        teacher_id: values.teacher_id,
-        subject: values.subject.trim(),
-        classroom: values.classroom?.trim() || null,
-        starts_at: new Date(values.starts_at).toISOString(),
-        ends_at: new Date(values.ends_at).toISOString(),
-        status: values.status || 'published',
-        created_by: ctx.userId
-      }, ctx.session);
+        await insertRecord('timetable_entries', {
+          branch_id: values.branch_id,
+          class_id: values.class_id,
+          teacher_id: values.teacher_id,
+          subject: values.subject.trim(),
+          classroom: values.classroom?.trim() || null,
+          starts_at: start.toISOString(),
+          ends_at: end.toISOString(),
+          status: values.status || 'published',
+          created_by: ctx.userId
+        }, ctx.session);
       } catch (error) {
         const message = String(error?.message || '');
         if (message.includes('timetable_teacher_no_overlap')) throw new Error('This teacher already has another class during the selected time.');
