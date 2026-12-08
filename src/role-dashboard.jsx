@@ -42,7 +42,7 @@ export function RoleDashboard({ profile, go, branch, session }) {
       get('attendance_correction_requests', 'id,status,created_at'),
       get('teacher_class_records', 'id,status,class_date'),
       get('approval_requests', 'id,status,request_type'),
-      get('payments', 'id,amount,paid_at'),
+      get('payments', 'id,amount,paid_at,reversal_of,receipt_number'),
       get('student_fee_accounts', 'id,amount_due,due_date'),
       get('attendance_records', 'id,status,attendance_date'),
       get('examination_marks', 'id,marks,maximum_marks,published_at,subject'),
@@ -66,7 +66,7 @@ export function RoleDashboard({ profile, go, branch, session }) {
       ['Pending reviews',data.corrections.filter(x=>x.status==='pending').length+data.classRecords.filter(x=>x.status==='pending_approval').length+data.approvals.filter(x=>x.status==='pending').length,'Attendance, lessons and requests',ClipboardCheck]
     ];
     if (role === 'accountant') {
-      const collected=data.payments.reduce((s,p)=>s+(Number(p.amount)||0),0);
+      const collected=data.payments.reduce((s,p)=>s+(p.reversal_of?-1:1)*(Number(p.amount)||0),0);
       const billed=data.feeAccounts.reduce((s,f)=>s+(Number(f.amount_due)||0),0);
       return [['Payments recorded',data.payments.length,'Visible institution receipts',Wallet],['Total collected',money(collected),'Recorded payments',Wallet],['Fee accounts',data.feeAccounts.length,'Student billing records',BookOpen],['Total billed',money(billed),'Configured student dues',ClipboardCheck],['Unread alerts',unread,'Finance notifications',AlertCircle]];
     }
@@ -100,7 +100,7 @@ export function RoleDashboard({ profile, go, branch, session }) {
     {error&&<div className="notice"><AlertCircle size={16}/>{error}</div>}
     <div className="stats-grid role-metrics">{metrics.map(([label,value,note,Icon])=><Metric key={label} label={label} value={loading?'—':value} note={loading?'Loading live records…':note} icon={Icon}/>)}</div>
     {role==='teacher'||role==='branch_manager'?<section className="panel"><div className="panel-head"><div><h3>Today’s timetable</h3><p>Lessons visible to your account for today</p></div><button className="secondary small" onClick={()=>go('Timetable')}>Open timetable</button></div>{todayLessons.length?<div className="info-list">{todayLessons.map(t=><div key={t.id}><span><b>{t.subject}</b><small>{new Date(t.starts_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})} – {new Date(t.ends_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</small></span><b>{t.status==='published'?'Published':'Draft'}</b></div>)}</div>:<p className="muted">No lessons are scheduled for today in the records visible to this account.</p>}</section>:null}
-    {role==='accountant'?<section className="panel"><div className="panel-head"><div><h3>Finance snapshot</h3><p>Figures are calculated from records currently visible to this account.</p></div><button className="secondary small" onClick={()=>go('Fees & Payments')}>Open fees</button></div><div className="info-list"><div><span>Recent receipts</span><b>{data.payments.slice(0,5).map(p=>money(p.amount)).join(' · ')||'No payments recorded'}</b></div><div><span>Outstanding estimate</span><b>{money(Math.max(0,data.feeAccounts.reduce((s,f)=>s+(Number(f.amount_due)||0),0)-data.payments.reduce((s,p)=>s+(Number(p.amount)||0),0)))}</b></div></div></section>:null}
+    {role==='accountant'?<section className="panel"><div className="panel-head"><div><h3>Finance snapshot</h3><p>Figures are calculated from records currently visible to this account.</p></div><button className="secondary small" onClick={()=>go('Fees & Payments')}>Open fees</button></div><div className="info-list"><div><span>Recent receipts</span><b>{data.payments.slice(0,5).map(p=>(p.reversal_of?'Reversal ':'')+money(p.amount)).join(' · ')||'No payments recorded'}</b></div><div><span>Outstanding estimate</span><b>{money(Math.max(0,data.feeAccounts.reduce((s,f)=>s+(Number(f.amount_due)||0),0)-data.payments.reduce((s,p)=>s+(p.reversal_of?-1:1)*(Number(p.amount)||0),0)))}</b></div></div></section>:null}
     <section className="panel"><div className="panel-head"><div><h3>Your workspace</h3><p>Choose a module available to your account.</p></div></div><div className="role-quicklinks">{config.items.map(([label,page,desc],i)=><button className="role-quicklink" key={page} onClick={()=>go(page)}><span>{label}</span><b>{page}</b><small>{desc}</small></button>)}</div></section>
     <div className="stats-grid role-shortcuts">{config.items.map(([label,page,desc],i)=><button className="stat-card role-shortcut" key={page} onClick={()=>go(page)}><div className="stat-top"><span>{label}</span><span className="stat-icon blue">{icons[i%icons.length]}</span></div><div className="stat-value role-title">{page}</div><div className="stat-foot"><small>{desc}</small></div></button>)}</div>
     {loading?<p className="muted"><RefreshCw size={14}/> Loading your live workspace…</p>:null}
