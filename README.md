@@ -18,6 +18,7 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 - Authenticated PostgREST data-access helpers and branch-aware live record loading.
 - Student directory reads live student records; authorized branch managers/director can register and edit student profiles.
 - Authorized branch managers/director can edit teacher employment profiles without changing account identity or institution assignment.
+- Director and branch-scoped manager account lifecycle controls for deactivating/reactivating permitted institution memberships, with database-enforced role and self-lockout protections.
 - Demo previews are explicitly labelled and are not presented as saved database records.
 - Management workspaces are scaffolded for teachers, courses/divisions, timetable, attendance, examinations, fees/payments, payroll, reports, documents, notifications, audit trail and approvals.
 
