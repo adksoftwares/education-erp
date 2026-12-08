@@ -228,7 +228,8 @@ begin
      or (new.fee_account_id is not null and not exists(select 1 from public.student_fee_accounts f
        where f.id=new.fee_account_id and f.student_id=new.student_id and f.branch_id=new.branch_id))
      then raise exception 'Payment student and fee account must belong to the selected institution'; end if;
- elsif tg_table_name='teacher_class_assignments' then
+ elsif tg_table_name='teacher_class_records' then
+   if not exists(select 1 from public.teachers t join public.classes c on c.id=new.class_id\n     where t.id=new.teacher_id and t.branch_id=new.branch_id and c.branch_id=new.branch_id)\n     then raise exception 'Teacher class record must belong to the selected institution'; end if;\n elsif tg_table_name='teacher_class_assignments' then
    if not exists(select 1 from public.teachers t join public.classes c on c.id=new.class_id
      where t.id=new.teacher_id and t.branch_id=new.branch_id and c.branch_id=new.branch_id)
      then raise exception 'Teacher and class assignment must belong to the selected institution'; end if;
@@ -249,7 +250,7 @@ drop trigger if exists validate_fee_account_branch on public.student_fee_account
 create trigger validate_fee_account_branch before insert or update on public.student_fee_accounts for each row execute function private.validate_branch_links();
 drop trigger if exists validate_payment_branch on public.payments;
 create trigger validate_payment_branch before insert on public.payments for each row execute function private.validate_branch_links();
-drop trigger if exists validate_teacher_assignment_branch on public.teacher_class_assignments;
+drop trigger if exists validate_teacher_class_record_branch on public.teacher_class_records;\ncreate trigger validate_teacher_class_record_branch before insert or update on public.teacher_class_records for each row execute function private.validate_branch_links();\ndrop trigger if exists validate_teacher_assignment_branch on public.teacher_class_assignments;
 create trigger validate_teacher_assignment_branch before insert or update on public.teacher_class_assignments for each row execute function private.validate_branch_links();
 
 create policy "branch staff view teacher assignments" on public.teacher_class_assignments
@@ -453,7 +454,7 @@ for select to authenticated using (
 -- Teachers submit lesson completion for approval; only managers can approve it.
 create policy "assigned teachers submit class delivery for approval" on public.teacher_class_records
 for insert to authenticated with check (
- teacher_id in (select t.id from public.teachers t where t.user_id=(select auth.uid()) and t.branch_id=teacher_class_records.branch_id)
+ teacher_id in (select t.id from public.teachers t where t.user_id=(select auth.uid()) and t.branch_id=teacher_class_records.branch_id and t.employment_status='active')
  and status='pending_approval' and approved_by is null
  and private.is_assigned_teacher(branch_id,class_id)
 );
