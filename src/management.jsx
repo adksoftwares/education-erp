@@ -4,7 +4,7 @@ import {
   X, RefreshCw, ShieldCheck, Settings, CircleHelp, UserPlus, Upload
 } from 'lucide-react';
 import {
-  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser, rpc
+  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser, rpc, listInstitutionDocuments, uploadInstitutionDocument, downloadInstitutionDocument
 } from './supabase.js';
 import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 
@@ -687,6 +687,8 @@ function DocumentsWorkspace({ branch, session, profile, go, onDataChange }) {
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [storedDocuments, setStoredDocuments] = useState([]);
+  const [documentBusy, setDocumentBusy] = useState(false);
 
   useEffect(() => {
     if (!session) return;
@@ -709,6 +711,22 @@ function DocumentsWorkspace({ branch, session, profile, go, onDataChange }) {
     if (profile?.system_role === 'director') return branches;
     return branches.filter(b => (profile?.memberships || []).some(m => m.branch_id === b.id && m.role === 'branch_manager'));
   }, [branches, profile]);
+
+  useEffect(() => {
+    if (!session || !targetBranchId) { setStoredDocuments([]); return; }
+    listInstitutionDocuments(targetBranchId,session).then(setStoredDocuments).catch(e=>setNotice({tone:'warn',text:e.message||'Unable to load documents.'}));
+  },[session,targetBranchId]);
+  const handleDocumentUpload = async e => {
+    const file=e.target.files?.[0]; if(!file||!targetBranchId)return;
+    setDocumentBusy(true);setNotice(null);
+    try { await uploadInstitutionDocument(targetBranchId,file,session); setStoredDocuments(await listInstitutionDocuments(targetBranchId,session)); setNotice({tone:'success',text:'Document uploaded securely to the selected institution.'}); }
+    catch(err) { setNotice({tone:'warn',text:err.message||'Document upload failed.'}); }
+    finally { setDocumentBusy(false);e.target.value=''; }
+  };
+  const handleDocumentDownload = async doc => {
+    try { const blob=await downloadInstitutionDocument(targetBranchId+'/'+doc.name,session); const url=window.URL.createObjectURL(blob); const a=document.createElement('a');a.href=url;a.download=doc.name;a.click();window.URL.revokeObjectURL(url); }
+    catch(err) { setNotice({tone:'warn',text:err.message||'Document download failed.'}); }
+  };
 
   const branchDivisions = useMemo(
     () => divisions.filter(d => d.branch_id === targetBranchId),
