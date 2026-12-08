@@ -522,12 +522,13 @@ const FORM_DEFS = {
     desc: 'Payments are append-only ledger entries scoped to the student institution.',
     submit: 'Save payment',
     canAccess: ctx => ctx.canManageFinance,
-    defaults: ctx => ({ branch_id: ctx.defaultBranchId, student_id: '', receipt_number: '', amount: '', payment_method: 'cash', notes: '' }),
+    defaults: ctx => ({ branch_id: ctx.defaultBranchId, student_id: '', fee_account_id: '', receipt_number: '', amount: '', payment_method: 'cash', notes: '' }),
     fields: (values, ctx) => {
       const students = filterByBranch(ctx.students, values.branch_id);
       return [
         { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getFinanceBranches(ctx)), required: true, resets: ['student_id'] },
-        { name: 'student_id', label: 'Student', type: 'select', options: students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]), required: true },
+        { name: 'student_id', label: 'Student', type: 'select', options: students.map(s => [s.id, `${s.student_number} · ${s.full_name}`]), required: true, resets: ['fee_account_id'] },
+        { name: 'fee_account_id', label: 'Fee item (optional)', type: 'select', options: [['','Unallocated payment'],...ctx.feeAccounts.filter(a=>a.branch_id===values.branch_id&&a.student_id===values.student_id).map(a=>[a.id,`${a.description} · Rs. ${a.amount_due}`])] },
         { name: 'receipt_number', label: 'Receipt number', placeholder: 'e.g. GS-1049', required: true },
         { name: 'amount', label: 'Amount (LKR)', type: 'number', placeholder: 'e.g. 15000', required: true },
         { name: 'payment_method', label: 'Method', type: 'select', options: [['cash', 'Cash'], ['bank_transfer', 'Bank Transfer'], ['card', 'Card'], ['online', 'Online'], ['other', 'Other']] },
@@ -539,6 +540,7 @@ const FORM_DEFS = {
       await insertRecord('payments', {
         branch_id: values.branch_id,
         student_id: values.student_id,
+        ...(values.fee_account_id ? { fee_account_id: values.fee_account_id } : {}),
         receipt_number: values.receipt_number.trim(),
         amount: Number(values.amount),
         payment_method: values.payment_method || 'cash',
@@ -1254,7 +1256,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
 
   const [rows, setRows] = useState([]);
   const [rawRecords, setRawRecords] = useState([]);
-  const [lookups, setLookups] = useState({ branches: [], divisions: [], students: [], teachers: [], classes: [], courses: [], examinations: [], profiles: [], branchMemberships: [] });
+  const [lookups, setLookups] = useState({ branches: [], divisions: [], students: [], teachers: [], classes: [], courses: [], examinations: [], profiles: [], branchMemberships: [], feeAccounts: [] });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rowBusyKey, setRowBusyKey] = useState('');
@@ -1305,7 +1307,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     setLoading(true);
     setError('');
     try {
-      const [branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships] = await Promise.all([
+      const [branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships, feeAccounts] = await Promise.all([
         getBranches(session),
         listRecords('divisions', session, { select: 'id,branch_id,code,name', order: 'name.asc', limit: 50 }).catch(() => []),
         listRecords('students', session, { select: 'id,branch_id,student_number,full_name', order: 'full_name.asc', limit: 500 }).catch(() => []),
@@ -1314,14 +1316,15 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
         listRecords('courses', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => []),
         listRecords('examinations', session, { select: 'id,branch_id,name,status', order: 'created_at.desc', limit: 200 }).catch(() => []),
         listRecords('profiles', session, { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }).catch(() => []),
-        listRecords('branch_memberships', session, { select: 'id,user_id,branch_id,role,is_active', filters: {}, limit: 1000 }).catch(() => [])
+        listRecords('branch_memberships', session, { select: 'id,user_id,branch_id,role,is_active', filters: {}, limit: 1000 }).catch(() => []),
+        listRecords('student_fee_accounts', session, { select: 'id,branch_id,student_id,description,amount_due', limit: 1000 }).catch(() => [])
       ]);
       const profileById = Object.fromEntries(profiles.map(p => [p.id, p.full_name]));
       const nextLookups = {
         branches, divisions, students, teachers, classes, courses, examinations, profiles,
         teacherLabel: t => (profileById[t.user_id] ? `${t.employee_number} · ${profileById[t.user_id]}` : t.employee_number)
       };
-      setLookups({ branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships });
+      setLookups({ branches, divisions, students, teachers, classes, courses, examinations, profiles, branchMemberships, feeAccounts });
       const selected = branches.find(x => x.name === branch);
       const filters = {};
       if (selected && recordsTable !== 'branches' && recordsTable !== 'notifications') {
