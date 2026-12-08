@@ -197,17 +197,37 @@ const FORM_DEFS = {
   'Students': {
     button: 'Register student',
     title: 'Register student',
-    desc: 'New student registration is saved directly to the selected institution.',
+    editTitle: 'Edit student record',
+    editSubmit: 'Save student changes',
+    desc: 'Maintain the student profile and institution-linked registration details.',
     submit: 'Save registration',
     canAccess: ctx => ctx.canManageStudents,
-    defaults: ctx => ({ student_number: '', full_name: '', branch_id: ctx.defaultBranchId, division_id: '', status: 'active' }),
+    defaults: ctx => ({ student_number: '', full_name: '', branch_id: ctx.defaultBranchId, division_id: '', date_of_birth: '', gender: '', phone: '', email: '', address: '', status: 'active' }),
     fields: (values, ctx) => {
-      const divs = filterByBranch(ctx.divisions, values.branch_id);
+      const divs = filterByBranch(ctx.divisions, values.branch_id || ctx.defaultBranchId);
+      const divisionField = divs.length ? [{ name: 'division_id', label: 'Division', type: 'select', options: [['', 'No division'], ...divs.map(d => [d.id, d.name])] }] : [];
+      const personalFields = [
+        { name: 'date_of_birth', label: 'Date of birth', type: 'date' },
+        { name: 'gender', label: 'Gender', type: 'select', options: [['', 'Not specified'], ['female', 'Female'], ['male', 'Male'], ['other', 'Other']] },
+        { name: 'phone', label: 'Phone number', placeholder: '+94 7X XXX XXXX' },
+        { name: 'email', label: 'Email address', type: 'email', placeholder: 'student@example.com' },
+        { name: 'address', label: 'Home address', placeholder: 'Student address' }
+      ];
+      if (ctx.editingRecord) {
+        return [
+          { name: 'student_number', label: 'Student number', required: true },
+          { name: 'full_name', label: 'Full name', required: true },
+          ...divisionField,
+          ...personalFields,
+          { name: 'status', label: 'Status', type: 'select', options: [['active', 'Active'], ['inactive', 'Inactive'], ['transferred', 'Transferred'], ['graduated', 'Graduated']] }
+        ];
+      }
       return [
         { name: 'student_number', label: 'Student number', placeholder: 'e.g. GS-2026-001', required: true },
         { name: 'full_name', label: 'Full name', placeholder: 'Student full name', required: true },
         { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getManagedBranches(ctx)), required: true, resets: ['division_id'] },
-        ...(divs.length ? [{ name: 'division_id', label: 'Division', type: 'select', options: divs.map(d => [d.id, d.name]) }] : []),
+        ...divisionField,
+        ...personalFields,
         { name: 'status', label: 'Status', type: 'select', options: [['active', 'Active'], ['inactive', 'Inactive'], ['transferred', 'Transferred'], ['graduated', 'Graduated']] }
       ];
     },
@@ -218,9 +238,28 @@ const FORM_DEFS = {
         branch_id: values.branch_id,
         status: values.status || 'active',
         created_by: ctx.userId,
+        date_of_birth: values.date_of_birth || null,
+        gender: values.gender || null,
+        phone: values.phone?.trim() || null,
+        email: values.email?.trim() || null,
+        address: values.address?.trim() || null,
         ...(values.division_id ? { division_id: values.division_id } : {})
       }, ctx.session);
       return 'Student record saved to Supabase.';
+    },
+    updateData: async (values, ctx, record) => {
+      await updateRecord('students', { id: 'eq.' + record.id }, {
+        student_number: values.student_number.trim(),
+        full_name: values.full_name.trim(),
+        division_id: values.division_id || null,
+        date_of_birth: values.date_of_birth || null,
+        gender: values.gender || null,
+        phone: values.phone?.trim() || null,
+        email: values.email?.trim() || null,
+        address: values.address?.trim() || null,
+        status: values.status || 'active'
+      }, ctx.session);
+      return 'Student profile updated.';
     }
   },
   'Enrolments': {
@@ -253,18 +292,28 @@ const FORM_DEFS = {
   'Teachers': {
     button: 'Add teacher',
     title: 'Add teacher profile',
+    editTitle: 'Edit teacher profile',
+    editSubmit: 'Save teacher changes',
     desc: 'Link an existing user profile to an institution as teaching staff.',
     submit: 'Save teacher',
     canAccess: ctx => ctx.canManageStudents,
     defaults: ctx => ({ user_id: '', branch_id: ctx.defaultBranchId, employee_number: '', qualifications: '', phone: '', employment_status: 'active' }),
-    fields: (values, ctx) => [
-      { name: 'employee_number', label: 'Employee number', placeholder: 'e.g. T-GS-001', required: true },
-      { name: 'user_id', label: 'User account', type: 'select', options: ctx.profiles.map(p => [p.id, `${p.full_name} (${p.email || p.id.slice(0, 8)})`]), required: true },
-      { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getManagedBranches(ctx)), required: true },
-      { name: 'qualifications', label: 'Qualifications', placeholder: 'e.g. B.Sc. Mathematics' },
-      { name: 'phone', label: 'Phone', placeholder: 'e.g. +94 77 123 4567' },
-      { name: 'employment_status', label: 'Status', type: 'select', options: [['active', 'Active'], ['inactive', 'Inactive'], ['on_leave', 'On Leave']] }
-    ],
+    fields: (values, ctx) => {
+      if (ctx.editingRecord) return [
+        { name: 'employee_number', label: 'Employee number', required: true },
+        { name: 'qualifications', label: 'Qualifications', placeholder: 'e.g. B.Sc. Mathematics' },
+        { name: 'phone', label: 'Phone', placeholder: 'e.g. +94 77 123 4567' },
+        { name: 'employment_status', label: 'Status', type: 'select', options: [['active', 'Active'], ['inactive', 'Inactive'], ['on_leave', 'On Leave']] }
+      ];
+      return [
+        { name: 'employee_number', label: 'Employee number', placeholder: 'e.g. T-GS-001', required: true },
+        { name: 'user_id', label: 'User account', type: 'select', options: ctx.profiles.map(p => [p.id, `${p.full_name} (${p.email || p.id.slice(0, 8)})`]), required: true },
+        { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(getManagedBranches(ctx)), required: true },
+        { name: 'qualifications', label: 'Qualifications', placeholder: 'e.g. B.Sc. Mathematics' },
+        { name: 'phone', label: 'Phone', placeholder: 'e.g. +94 77 123 4567' },
+        { name: 'employment_status', label: 'Status', type: 'select', options: [['active', 'Active'], ['inactive', 'Inactive'], ['on_leave', 'On Leave']] }
+      ];
+    },
     submitData: async (values, ctx) => {
       await insertRecord('teachers', {
         user_id: values.user_id,
@@ -275,6 +324,15 @@ const FORM_DEFS = {
         employment_status: values.employment_status || 'active'
       }, ctx.session);
       return 'Teacher profile saved to Supabase.';
+    },
+    updateData: async (values, ctx, record) => {
+      await updateRecord('teachers', { id: 'eq.' + record.id }, {
+        employee_number: values.employee_number.trim(),
+        qualifications: values.qualifications?.trim() || null,
+        phone: values.phone?.trim() || null,
+        employment_status: values.employment_status || 'active'
+      }, ctx.session);
+      return 'Teacher profile updated.';
     }
   },
   'Courses & Divisions': {
@@ -1191,7 +1249,7 @@ function StaticSystemPage({ page, branch, profile, go }) {
   );
 }
 
-function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmit, onClose }) {
+function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmit, onClose, editingRecord }) {
   const fields = def.fields(values, ctx);
   const handleSubmit = e => {
     e.preventDefault();
@@ -1201,7 +1259,7 @@ function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmit, onCl
     <section className="panel" style={{ marginBottom: 15 }}>
       <div className="panel-head">
         <div>
-          <h3>{def.title}</h3>
+          <h3>{editingRecord ? (def.editTitle || `Edit ${def.title.toLowerCase()}`) : def.title}</h3>
           <p>{def.desc}</p>
         </div>
         <button className="more-btn" type="button" onClick={onClose}><X /></button>
@@ -1236,7 +1294,7 @@ function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmit, onCl
           </label>
         ))}
         <button className="primary" type="submit" disabled={saving}>
-          {saving ? 'Saving…' : def.submit} <CheckCircle2 size={15} />
+          {saving ? 'Saving…' : (editingRecord ? (def.editSubmit || 'Save changes') : def.submit)} <CheckCircle2 size={15} />
         </button>
       </form>
     </section>
@@ -1273,6 +1331,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const [rowBusyKey, setRowBusyKey] = useState('');
   const [error, setError] = useState('');
   const [activeFormKey, setActiveFormKey] = useState('');
+  const [editingRecord, setEditingRecord] = useState(null);
   const [formValues, setFormValues] = useState({});
   const [notice, setNotice] = useState(null);
 
@@ -1309,7 +1368,8 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       defaultBranchId: selectedBranchObj?.id || (lookups.branches.length === 1 ? lookups.branches[0].id : ''),
       canManageStudents: isDirector || isBranchManager,
       canManageFinance,
-      canSubmitAttendance: isDirector || isBranchManager || memberships.some(m => m.role === 'teacher')
+      canSubmitAttendance: isDirector || isBranchManager || memberships.some(m => m.role === 'teacher'),
+      editingRecord
     };
   }, [lookups, rawRecords, session, isDirector, memberships, selectedBranchObj]);
 
@@ -1369,12 +1429,14 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     [page, ctx]
   );
 
-  const toggleForm = key => {
-    if (activeFormKey === key) {
+  const toggleForm = (key, record = null) => {
+    if (activeFormKey === key && !record) {
       setActiveFormKey('');
+      setEditingRecord(null);
       return;
     }
-    setFormValues(FORM_DEFS[key].defaults(ctx));
+    setEditingRecord(record);
+    setFormValues(record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx));
     setActiveFormKey(key);
   };
 
@@ -1388,8 +1450,11 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
     setSaving(true);
     try {
-      const successText = await def.submitData(formValues, ctx);
+      const successText = editingRecord && def.updateData
+        ? await def.updateData(formValues, ctx, editingRecord)
+        : await def.submitData(formValues, ctx);
       setActiveFormKey('');
+      setEditingRecord(null);
       await load();
       onDataChange?.();
       setNotice({ tone: 'success', text: successText });
@@ -1410,6 +1475,8 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const getRowActions = raw => {
     if (!raw?.id) return [];
     const actions = [];
+    if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
+    if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
     if (page === 'Attendance Corrections' && ctx.canManageStudents && raw.status === 'pending') {
       actions.push(
         {label:'Approve & apply',tone:'approve',rpc:'review_attendance_correction',rpcArgs:{p_request_id:raw.id,p_decision:'approved'},msg:'Attendance correction approved and applied.'},
@@ -1450,6 +1517,10 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const hasRowActions = rowEntries.some(e => getRowActions(e.raw).length > 0);
 
   const handleRowAction = async (raw, act) => {
+    if (act.form) {
+      toggleForm(act.form, raw);
+      return;
+    }
     const key = `${raw.id}:${act.label}`;
     setRowBusyKey(key);
     try {
@@ -1568,7 +1639,8 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
           ctx={ctx}
           saving={saving}
           onSubmit={handleFormSubmit}
-          onClose={() => setActiveFormKey('')}
+          onClose={() => { setActiveFormKey(''); setEditingRecord(null); }}
+          editingRecord={editingRecord}
         />
       )}
 
