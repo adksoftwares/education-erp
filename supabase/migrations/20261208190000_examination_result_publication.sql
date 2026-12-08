@@ -6,12 +6,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  if new.status = 'published'
-     and (tg_op = 'INSERT' or old.status is distinct from new.status) then
-    update public.examination_marks
-       set published_at = coalesce(published_at, now())
-     where examination_id = new.id
-       and published_at is null;
+  if new.status = 'published' then
+    if tg_op = 'INSERT' or old.status is distinct from new.status then
+      update public.examination_marks as marks
+         set published_at = coalesce(marks.published_at, now())
+       where marks.examination_id = new.id
+         and marks.published_at is null;
+    end if;
   end if;
   return new;
 end;
