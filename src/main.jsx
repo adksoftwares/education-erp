@@ -12,7 +12,7 @@ import { ManagementWorkspace } from './management.jsx';
 import { RoleDashboard } from './role-dashboard.jsx';
 import {
   signIn, restoreSession, signOut, getWorkspaceProfile,
-  setAccountPassword, getBranches, listRecords
+  setAccountPassword, getBranches, listRecords, hasSavedSession
 } from './supabase.js';
 
 const DEFAULT_BRANCHES = ['All branches', 'Good Shepherd International School', 'Victorian Academy'];
@@ -97,6 +97,7 @@ function App() {
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState('');
   const [showLogin, setShowLogin] = useState(true);
+  const [booting, setBooting] = useState(() => hasSavedSession());
   const [role, setRole] = useState('User');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -136,7 +137,8 @@ function App() {
       .catch(async e => {
         await signOut().catch(() => {});
         setAuthError(e.message || 'Session expired. Please sign in again.');
-      });
+      })
+      .finally(() => setBooting(false));
   }, []);
 
   const roleKey = profile?.system_role === 'director' ? 'director' : (profile?.memberships?.[0]?.role || 'student');
@@ -372,6 +374,18 @@ function App() {
             <div className="demo-note"><ShieldCheck size={15} /> Your account is protected by secure authentication.</div>
           </form>
           <div className="login-bottom">© 2026 Education Management System</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (booting) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-card">
+          <div className="brand-mark dark">GS<span>+</span>VA</div>
+          <b>Education ERP</b>
+          <p>Restoring your workspace…</p>
         </div>
       </div>
     );

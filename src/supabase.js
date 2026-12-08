@@ -1,6 +1,7 @@
 const URL=import.meta.env.VITE_SUPABASE_URL;
 const KEY=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const SESSION_KEY='education-erp-auth-session';
+export function hasSavedSession(){return Boolean(localStorage.getItem(SESSION_KEY)||window.location.hash.includes('access_token='));}
 export const isSupabaseConfigured=Boolean(URL&&KEY);
 function config(){if(!isSupabaseConfigured)throw new Error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to the deployment environment.');}
 async function request(path,{method='GET',body,token,prefer}={}){config();const response=await fetch(URL.replace(/\/$/,'')+path,{method,headers:{'Content-Type':'application/json',apikey:KEY,...(token?{Authorization:'Bearer '+token}:{}),...(prefer?{Prefer:prefer}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await response.json().catch(()=>null);if(!response.ok)throw new Error(data?.message||data?.msg||data?.error_description||data?.details||data?.error||'Supabase request failed ('+response.status+').');return data;}
