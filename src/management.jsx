@@ -110,6 +110,90 @@ function filterByBranch(list, branchId) {
 }
 
 const FORM_DEFS = {
+  'Link Student Account': {
+    button:'Link student login', secondary:true, title:'Link student account',
+    desc:'Connect an existing Student login to a student record.', submit:'Link account',
+    canAccess:ctx=>ctx.canManageStudents, defaults:()=>({student_id:'',user_id:''}),
+    fields:(v,ctx)=>[
+      {name:'student_id',label:'Student',type:'select',options:ctx.students.map(s=>[s.id,s.student_number+' · '+s.full_name]),required:true},
+      {name:'user_id',label:'Student login',type:'select',options:ctx.branchMemberships.filter(m=>m.role==='student'&&m.is_active).map(m=>[m.user_id,ctx.profiles.find(p=>p.id===m.user_id)?.full_name||m.user_id]),required:true}
+    ],
+    submitData:async(v,ctx)=>{
+      const student=ctx.students.find(s=>s.id===v.student_id);
+      const membership=ctx.branchMemberships.find(m=>m.user_id===v.user_id&&m.role==='student'&&m.branch_id===student?.branch_id&&m.is_active);
+      if(!student||!membership)throw new Error('Choose a Student account from the same institution.');
+      await updateRecord('students',{id:'eq.'+v.student_id},{linked_user_id:v.user_id},ctx.session);
+      return 'Student login linked successfully.';
+    }
+  },
+  'Link Parent Account': {
+    button:'Link parent login', secondary:true, title:'Link parent to student',
+    desc:'Connect a Parent login with their child’s student record.', submit:'Link parent',
+    canAccess:ctx=>ctx.canManageStudents, defaults:()=>({student_id:'',user_id:'',relationship:'Parent / Guardian'}),
+    fields:(v,ctx)=>[
+      {name:'student_id',label:'Student',type:'select',options:ctx.students.map(s=>[s.id,s.student_number+' · '+s.full_name]),required:true},
+      {name:'user_id',label:'Parent login',type:'select',options:ctx.branchMemberships.filter(m=>m.role==='parent'&&m.is_active).map(m=>[m.user_id,ctx.profiles.find(p=>p.id===m.user_id)?.full_name||m.user_id]),required:true},
+      {name:'relationship',label:'Relationship',placeholder:'Parent / Guardian'}
+    ],
+    submitData:async(v,ctx)=>{
+      const student=ctx.students.find(s=>s.id===v.student_id);
+      const membership=ctx.branchMemberships.find(m=>m.user_id===v.user_id&&m.role==='parent'&&m.branch_id===student?.branch_id&&m.is_active);
+      if(!student||!membership)throw new Error('Choose a Parent account from the same institution.');
+      await insertRecord('parent_student_links',{student_id:v.student_id,parent_user_id:v.user_id,relationship:v.relationship||'Parent / Guardian',is_verified:true},ctx.session);
+      return 'Parent account linked and verified.';
+    }
+  },
+  'Assign Classes': {
+    button:'Assign teacher to class', secondary:true, title:'Teacher class assignment',
+    desc:'Grant a teacher access only to assigned classes.', submit:'Save assignment',
+    canAccess:ctx=>ctx.canManageStudents, defaults:ctx=>({branch_id:ctx.defaultBranchId,teacher_id:'',class_id:'',subject:''}),
+    fields:(v,ctx)=>[
+      {name:'branch_id',label:'Institution',type:'select',options:branchOpts(getManagedBranches(ctx)),required:true,resets:['teacher_id','class_id']},
+      {name:'teacher_id',label:'Teacher',type:'select',options:filterByBranch(ctx.teachers,v.branch_id).map(t=>[t.id,ctx.teacherLabel(t)]),required:true},
+      {name:'class_id',label:'Class',type:'select',options:filterByBranch(ctx.classes,v.branch_id).map(x=>[x.id,x.name]),required:true},
+      {name:'subject',label:'Subject (optional)',placeholder:'e.g. Mathematics'}
+    ],
+    submitData:async(v,ctx)=>{await insertRecord('teacher_class_assignments',{branch_id:v.branch_id,teacher_id:v.teacher_id,class_id:v.class_id,subject:v.subject?.trim()||null,assigned_by:ctx.userId},ctx.session);return 'Teacher class access assigned.';}
+  },
+  'Record Class Delivery': {
+    button:'Submit completed class', title:'Submit class delivery',
+    desc:'Teachers submit lessons for manager approval before payroll.', submit:'Submit for approval',
+    canAccess:ctx=>ctx.canManageStudents||ctx.isTeacher,
+    defaults:ctx=>({branch_id:ctx.defaultBranchId,teacher_id:ctx.teachers.find(t=>t.user_id===ctx.userId)?.id||'',class_id:'',class_date:todayISO()}),
+    fields:(v,ctx)=>[
+      {name:'branch_id',label:'Institution',type:'select',options:branchOpts(ctx.isDirector?ctx.branches:getAllUserBranches(ctx)),required:true},
+      ...(!ctx.isTeacher?[{name:'teacher_id',label:'Teacher',type:'select',options:filterByBranch(ctx.teachers,v.branch_id).map(t=>[t.id,ctx.teacherLabel(t)]),required:true}]:[]),
+      {name:'class_id',label:'Class',type:'select',options:filterByBranch(ctx.classes,v.branch_id).map(x=>[x.id,x.name]),required:true},
+      {name:'class_date',label:'Class date',type:'date',required:true}
+    ],
+    submitData:async(v,ctx)=>{const tid=ctx.isTeacher?ctx.teachers.find(t=>t.user_id===ctx.userId)?.id:v.teacher_id;if(!tid)throw new Error('Your teacher profile is not linked yet.');await insertRecord('teacher_class_records',{branch_id:v.branch_id,teacher_id:tid,class_id:v.class_id,class_date:v.class_date,status:'pending_approval'},ctx.session);return 'Class delivery submitted for manager approval.';}
+  },
+  'Class Rates': {
+    button:'Set class rate', secondary:true, title:'Teacher class rate',
+    desc:'Set per-lesson rates and effective dates for automatic payroll.', submit:'Save class rate',
+    canAccess:ctx=>ctx.canManageStudents, defaults:ctx=>({branch_id:ctx.defaultBranchId,teacher_id:'',class_id:'',rate_per_class:'',effective_from:todayISO(),effective_to:''}),
+    fields:(v,ctx)=>[
+      {name:'branch_id',label:'Institution',type:'select',options:branchOpts(getManagedBranches(ctx)),required:true},
+      {name:'teacher_id',label:'Teacher',type:'select',options:filterByBranch(ctx.teachers,v.branch_id).map(t=>[t.id,ctx.teacherLabel(t)]),required:true},
+      {name:'class_id',label:'Class (optional)',type:'select',options:[['','All classes'],...filterByBranch(ctx.classes,v.branch_id).map(x=>[x.id,x.name])]},
+      {name:'rate_per_class',label:'Rate per completed class (LKR)',type:'number',required:true},
+      {name:'effective_from',label:'Effective from',type:'date',required:true},
+      {name:'effective_to',label:'Effective to (optional)',type:'date'}
+    ],
+    submitData:async(v,ctx)=>{await insertRecord('teacher_class_rates',{branch_id:v.branch_id,teacher_id:v.teacher_id,class_id:v.class_id||null,rate_per_class:Number(v.rate_per_class),effective_from:v.effective_from,effective_to:v.effective_to||null},ctx.session);return 'Teacher class rate saved.';}
+  },
+  'Generate Payroll': {
+    button:'Generate salary statement', secondary:true, title:'Generate teacher payroll',
+    desc:'Calculate earnings from approved completed lessons and effective rates.', submit:'Calculate payroll',
+    canAccess:ctx=>ctx.canManageStudents, defaults:()=>({teacher_id:'',period_start:todayISO().slice(0,7)+'-01',period_end:todayISO()}),
+    fields:(v,ctx)=>[
+      {name:'teacher_id',label:'Teacher',type:'select',options:ctx.teachers.map(t=>[t.id,ctx.teacherLabel(t)]),required:true},
+      {name:'period_start',label:'Period start',type:'date',required:true},
+      {name:'period_end',label:'Period end',type:'date',required:true}
+    ],
+    submitData:async(v,ctx)=>{await rpc('generate_teacher_salary_statement',{p_teacher_id:v.teacher_id,p_period_start:v.period_start,p_period_end:v.period_end},ctx.session);return 'Payroll calculated from approved lessons and saved as a draft.';}
+  },
+
   'Students': {
     button: 'Register student',
     title: 'Register student',
