@@ -23,7 +23,7 @@ as $$
    join public.teacher_class_assignments a on a.teacher_id=t.id
    join public.branch_memberships m on m.user_id=t.user_id and m.branch_id=t.branch_id
    join public.profiles p on p.id=t.user_id
-   where t.user_id=(select auth.uid()) and t.branch_id=p_branch_id
+   where t.user_id=(select auth.uid()) and t.branch_id=p_branch_id and m.role='teacher'
      and t.employment_status='active' and a.is_active and m.is_active and p.is_active
      and (p_class_id is null or a.class_id=p_class_id)
  );
@@ -35,8 +35,7 @@ as $$
  select exists (select 1 from public.students s
    where s.id=p_student_id and (
      s.linked_user_id=(select auth.uid())
-     or exists(select 1 from public.parent_student_links l
-       where l.student_id=s.id and l.parent_user_id=(select auth.uid()) and l.is_verified)
+     or (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active)\n       and exists(select 1 from public.parent_student_links l\n         where l.student_id=s.id and l.parent_user_id=(select auth.uid()) and l.is_verified))
    ));
 $$;
 
@@ -420,7 +419,10 @@ as $$
  select exists(select 1 from public.teacher_class_assignments a
    join public.teachers t on t.id=a.teacher_id
    join public.classes c on c.id=a.class_id
+   join public.branch_memberships m on m.user_id=t.user_id and m.branch_id=t.branch_id
+   join public.profiles p on p.id=t.user_id
    where t.user_id=(select auth.uid()) and t.branch_id=p_branch_id
+     and m.role='teacher' and m.is_active and p.is_active
      and a.branch_id=p_branch_id and a.is_active and t.employment_status='active'
      and (p_division_id is null or c.division_id=p_division_id));
 $$;
