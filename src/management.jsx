@@ -1407,7 +1407,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
         { label: 'Reject', tone: 'reject', table: 'approval_requests', patch: { status: 'rejected', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Approval request rejected.' }
       );
     } else if (page === 'Teacher Payroll' && ctx.canManageStudents) {
-      if (raw.status === 'draft') actions.push({ label: 'Approve', tone: 'approve', table: 'salary_statements', patch: { status: 'manager_approved' }, msg: 'Salary statement manager-approved.' });
+      if (raw.status === 'draft') actions.push({ label: 'Approve', tone: 'approve', table: 'salary_statements', patch: { status: 'manager_approved', reviewed_by: ctx.userId }, msg: 'Salary statement manager-approved.' });
       if (raw.status === 'manager_approved' && ctx.isDirector) actions.push({ label: 'Authorize', tone: 'approve', table: 'salary_statements', patch: { status: 'director_authorized', authorized_by: ctx.userId }, msg: 'Salary statement authorized by Director.' });
       if (raw.status === 'director_authorized' && ctx.isDirector) actions.push({ label: 'Mark Paid', tone: 'approve', table: 'salary_statements', patch: { status: 'paid' }, msg: 'Salary statement marked paid.' });
     } else if (page === 'Examinations' && ctx.canManageStudents) {
