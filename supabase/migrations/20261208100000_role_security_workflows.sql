@@ -274,3 +274,81 @@ group by f.id;
 grant select on public.student_fee_balances to authenticated;
 
 -- A password change completes the invitation flow across refreshes.
+
+
+-- Calculate payroll from approved completed lessons and the effective class rate.
+create or replace function public.generate_teacher_salary_statement(
+ p_teacher_id uuid, p_period_start date, p_period_end date
+) returns public.salary_statements
+language plpgsql security definer set search_path=''
+as $$
+declare v_branch uuid; v_count integer; v_gross numeric(12,2); v_result public.salary_statements;
+begin
+ if p_period_start is null or p_period_end is null or p_period_end<p_period_start then
+   raise exception 'A valid payroll period is required';
+ end if;
+ select branch_id into v_branch from public.teachers where id=p_teacher_id and employment_status='active';
+ if v_branch is null or not private.can_manage_students(v_branch) then
+   raise exception 'Not authorized to prepare payroll for this teacher';
+ end if;
+ select count(*),coalesce(sum(r.rate),0)::numeric(12,2) into v_count,v_gross
+ from public.teacher_class_records cr
+ join lateral (
+   select tcr.rate_per_class as rate
+   from public.teacher_class_rates tcr
+   where tcr.teacher_id=cr.teacher_id and tcr.branch_id=cr.branch_id
+     and (tcr.class_id is null or tcr.class_id=cr.class_id)
+     and tcr.effective_from<=cr.class_date
+     and (tcr.effective_to is null or tcr.effective_to>=cr.class_date)
+   order by (tcr.class_id is not null) desc,tcr.effective_from desc
+   limit 1
+ ) r on true
+ where cr.teacher_id=p_teacher_id and cr.branch_id=v_branch
+   and cr.class_date between p_period_start and p_period_end
+   and cr.status='completed' and cr.approved_by is not null;
+ if v_count=0 then raise exception 'No approved completed classes with an effective rate were found'; end if;
+ insert into public.salary_statements(branch_id,teacher_id,period_start,period_end,completed_classes,gross_amount,status)
+ values(v_branch,p_teacher_id,p_period_start,p_period_end,v_count,v_gross,'draft')
+ returning * into v_result;
+ return v_result;
+end; $$;
+revoke all on function public.generate_teacher_salary_statement(uuid,date,date) from public;
+grant execute on function public.generate_teacher_salary_statement(uuid,date,date) to authenticated;
+
+-- Notify institutional managers when staff submit an approval or attendance correction.
+create or replace function private.notify_branch_managers()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+declare v_title text; v_body text; v_manager record;
+begin
+ if tg_table_name='approval_requests' then
+   v_title:='Approval request submitted';
+   v_body:=coalesce(new.request_type,'Request')||' requires review.';
+ else
+   v_title:='Attendance correction requested';
+   v_body:='A teacher submitted an attendance correction for review.';
+ end if;
+ for v_manager in
+   select m.user_id from public.branch_memberships m
+   where m.branch_id=new.branch_id and m.role='branch_manager' and m.is_active
+ loop
+   insert into public.notifications(branch_id,recipient_user_id,title,body)
+   values(new.branch_id,v_manager.user_id,v_title,v_body);
+ end loop;
+ if not exists(select 1 from public.profiles p where p.system_role='director' and p.is_active) then
+   return new;
+ end if;
+ insert into public.notifications(branch_id,recipient_user_id,title,body)
+ select new.branch_id,p.id,v_title,v_body from public.profiles p
+ where p.system_role='director' and p.is_active;
+ return new;
+end; $$;
+revoke all on function private.notify_branch_managers() from public;
+drop trigger if exists notify_approval_request on public.approval_requests;
+create trigger notify_approval_request after insert on public.approval_requests
+for each row execute function private.notify_branch_managers();
+drop trigger if exists notify_attendance_correction on public.attendance_correction_requests;
+create trigger notify_attendance_correction after insert on public.attendance_correction_requests
+for each row execute function private.notify_branch_managers();
+
+-- Parent/student account linking is performed by institution managers in the authenticated app.
