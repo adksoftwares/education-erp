@@ -4,7 +4,7 @@ import {
   X, RefreshCw, ShieldCheck, Settings, CircleHelp, UserPlus, Upload
 } from 'lucide-react';
 import {
-  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser
+  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser, rpc
 } from './supabase.js';
 import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 
@@ -49,14 +49,14 @@ const COLUMNS = {
 
 const PAGE_ACTIONS = {
   'Students': ['Students', 'Enrolments'],
-  'Teachers': ['Teachers'],
+  'Teachers': ['Teachers', 'Assign Classes'],
   'Courses & Divisions': ['Courses & Divisions', 'Classes'],
   'Timetable': ['Timetable', 'Classes'],
   'Attendance': ['Attendance', 'Attendance Correction'],
   'Examinations': ['Examinations', 'Examination Marks'],
   'Fees & Payments': ['Fees & Payments', 'Fee Account'],
   'Financial Reports': ['Fees & Payments', 'Fee Account'],
-  'Teacher Payroll': ['Teacher Payroll'],
+  'Teacher Payroll': ['Teacher Payroll', 'Generate Payroll'],
   'Approvals': ['Approvals'],
   'Users & Roles': ['Users & Roles']
 };
