@@ -565,3 +565,15 @@ create policy "memberships visible to self director or branch manager" on public
 for select to authenticated using (
  user_id=(select auth.uid()) or private.is_director() or private.is_branch_manager(branch_id)
 );
+
+drop policy if exists "managers review salary statements" on public.salary_statements;
+create policy "director controls payroll authorization" on public.salary_statements
+for update to authenticated using (private.is_director())
+with check (private.is_director());
+create policy "branch managers approve draft payroll only" on public.salary_statements
+for update to authenticated using (
+ private.can_manage_students(branch_id) and not private.is_director() and status='draft'
+) with check (
+ private.can_manage_students(branch_id) and not private.is_director()
+ and status='manager_approved' and reviewed_by=(select auth.uid())
+);
