@@ -386,3 +386,9 @@ for delete to authenticated using (
  bucket_id='education-documents'
  and private.can_manage_students(((storage.foldername(name))[1])::uuid)
 );
+
+drop policy if exists "finance users view payments" on public.payments;
+create policy "finance and linked families view payments" on public.payments
+for select to authenticated using (
+ private.can_manage_finance(branch_id) or private.is_linked_student(student_id)
+);
