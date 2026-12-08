@@ -509,3 +509,36 @@ for insert to authenticated with check (
          where c.branch_id=e.branch_id and (e.division_id is null or c.division_id=e.division_id)
            and private.is_assigned_teacher(e.branch_id,c.id))))
 );
+
+create or replace function private.notify_workflow_result()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+declare v_user uuid; v_title text; v_body text;
+begin
+ if new.status is not distinct from old.status then return new; end if;
+ if tg_table_name='approval_requests' then
+   v_user:=new.requested_by; v_title:='Approval request reviewed';
+   v_body:='Your '||new.request_type||' request was '||new.status||'.';
+ elsif tg_table_name='attendance_correction_requests' then
+   v_user:=new.requested_by; v_title:='Attendance correction reviewed';
+   v_body:='Your attendance correction request was '||new.status||'.';
+ else
+   select user_id into v_user from public.teachers where id=new.teacher_id;
+   v_title:='Class delivery reviewed'; v_body:='Your submitted class delivery was '||new.status||'.';
+ end if;
+ if v_user is not null then
+   insert into public.notifications(branch_id,recipient_user_id,title,body)
+   values(new.branch_id,v_user,v_title,v_body);
+ end if;
+ return new;
+end; $$;
+revoke all on function private.notify_workflow_result() from public;
+drop trigger if exists notify_approval_result on public.approval_requests;
+create trigger notify_approval_result after update of status on public.approval_requests
+for each row execute function private.notify_workflow_result();
+drop trigger if exists notify_attendance_correction_result on public.attendance_correction_requests;
+create trigger notify_attendance_correction_result after update of status on public.attendance_correction_requests
+for each row execute function private.notify_workflow_result();
+drop trigger if exists notify_class_delivery_result on public.teacher_class_records;
+create trigger notify_class_delivery_result after update of status on public.teacher_class_records
+for each row execute function private.notify_workflow_result();
