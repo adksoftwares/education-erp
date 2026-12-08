@@ -19,6 +19,7 @@ This repository now contains the first database foundation for the Education ERP
 2. Open the Supabase SQL Editor and run these migrations in filename order:
    - `supabase/migrations/20261207220000_initial_core_schema.sql`
    - `supabase/migrations/20261208100000_role_security_workflows.sql`
+   - `supabase/migrations/20261208130000_timetable_conflicts_auto_receipts.sql`
 3. In Project Settings → API, copy the project URL and publishable key into a local `.env` file using `.env.example` as the template.
 4. Configure Auth email/password sign-in and invite the first Director user.
 5. Have a trusted project administrator assign the Director's `profiles.system_role = 'director'`. Do not let users assign their own roles.
@@ -34,8 +35,10 @@ This repository now contains the first database foundation for the Education ERP
 - Family fee balances are calculated per fee account, and payments can be allocated to an individual fee item.
 - Private institution document storage is provisioned in the `education-documents` bucket with manager-only access and a 20 MB file limit.
 - Approval and attendance-correction submissions, and their review outcomes, create in-app notifications.
-- These migrations are code changes only until they are applied to the dedicated Supabase project. Validate policies against real role test accounts before loading real student, parent, staff or finance data.
-- Automatic salary statement generation uses approved completed class records and effective teacher class rates. Timetable overlap prevention and payment receipt numbering still require additional server-side workflows.
+- Timetable entries are rejected if the teacher, class, or named classroom is already booked during any overlapping time. Cancelled entries do not block a slot; back-to-back sessions are allowed. Database exclusion constraints protect against simultaneous bookings as well as ordinary form submissions.
+- Payment receipts are generated automatically in the format `GSIS-YYYY-000001` or `VA-YYYY-000001`, with a separate sequence per institution and local Sri Lankan calendar year. The number is assigned in the payment insert transaction; users cannot choose or overwrite it.
+- Automatic salary statement generation uses approved completed class records and effective teacher class rates.
+- These migrations are code changes only until they are applied to the dedicated Supabase project. The new timetable migration checks for existing overlapping schedules and stops with the conflicting entry IDs if any are found; resolve those conflicts, then reapply the migration. Validate policies against real role test accounts before loading real student, parent, staff or finance data.
 - Notifications currently appear in the in-app notification centre. Email delivery requires a configured email provider, sender domain and production secrets; it is not enabled by this migration.
 
 ## Authentication integration included in the web app
