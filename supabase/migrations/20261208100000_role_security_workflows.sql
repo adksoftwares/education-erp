@@ -718,3 +718,9 @@ for each row execute function private.protect_reviewed_workflows();
 drop trigger if exists protect_class_delivery_review on public.teacher_class_records;
 create trigger protect_class_delivery_review before update on public.teacher_class_records
 for each row execute function private.protect_reviewed_workflows();
+
+create unique index if not exists salary_statements_teacher_period_unique
+on public.salary_statements(teacher_id,period_start,period_end);
+create unique index if not exists teacher_class_records_timetable_unique
+on public.teacher_class_records(timetable_entry_id) where timetable_entry_id is not null;
+drop policy if exists "assigned teachers view own class records" on public.teacher_class_records;
