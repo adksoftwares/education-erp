@@ -30,7 +30,7 @@ Navigation is filtered by the signed-in role. Branch selection is restricted to 
 - Branch memberships and database row-level security remain the authorization source; hiding navigation is not treated as security.
 
 ## Required deployment configuration
-- Apply both SQL migrations in `supabase/migrations` in filename order.
+- Apply every SQL migration in `supabase/migrations` in filename order.
 - Deploy `supabase/functions/invite-user`.
 - Configure the Edge Function secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the approved `APP_ORIGIN`.
 - Configure Supabase Auth Site URL and Redirect URLs for the deployed frontend, and configure the invitation email provider/template.
