@@ -24,7 +24,9 @@ Navigation is filtered by the signed-in role. Branch selection is restricted to 
 - Account creation uses the server-side Supabase service-role key; it is never exposed to the browser.
 - The invitation is assigned to one institution and one branch role.
 - Accountant role assignment is restricted to Good Shepherd International School.
-- Student and Parent logins must be linked to their student records by an authorized manager. Parent-child links are verified at linking time.\n- Teachers see only explicitly assigned classes. Class delivery must be approved before it is counted in payroll.\n- Branch memberships and database row-level security remain the authorization source; hiding navigation is not treated as security.
+- Student and Parent logins must be linked to their student records by an authorized manager. Parent-child links are verified at linking time.
+- Teachers see only explicitly assigned classes. Class delivery must be approved before it is counted in payroll.
+- Branch memberships and database row-level security remain the authorization source; hiding navigation is not treated as security.
 
 ## Required deployment configuration
 - Apply both SQL migrations in `supabase/migrations` in filename order.
