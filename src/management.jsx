@@ -901,6 +901,19 @@ function DocumentsWorkspace({ branch, session, profile, go, onDataChange }) {
         </section>
       )}
 
+      {allowedBranches.length > 0 && (
+        <section className="panel compact">
+          <div className="panel-head"><div><h3>Secure institution document library</h3><p>Private institution files: PDF, images, CSV and Office documents up to 20 MB.</p></div></div>
+          <div className="management-form">
+            <label>Upload document<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.docx,.xlsx" onChange={handleDocumentUpload} disabled={documentBusy}/></label>
+            <span>{documentBusy ? 'Uploading securely…' : 'Only authorized branch managers can upload or view files.'}</span>
+          </div>
+          <div className="info-list">
+            {storedDocuments.length ? storedDocuments.map(doc => <div key={doc.name}><span>{doc.name}</span><button className="secondary small" onClick={() => handleDocumentDownload(doc)}>Download</button></div>) : <div><span>No documents uploaded for this institution yet.</span></div>}
+          </div>
+        </section>
+      )}
+
       {parsedRows.length > 0 && (
         <section className="panel table-panel compact">
           <div className="table-toolbar">
