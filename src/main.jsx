@@ -18,16 +18,16 @@ import {
 const DEFAULT_BRANCHES = ['All branches', 'Good Shepherd International School', 'Victorian Academy'];
 const NAV = [
   { group: 'OVERVIEW', items: [['Dashboard', LayoutDashboard], ['Branches', Building2], ['Users & Roles', ShieldCheck]] },
-  { group: 'ACADEMICS', items: [['Students', GraduationCap], ['Teachers', Users], ['Courses & Divisions', BookOpen], ['Timetable', CalendarDays], ['Attendance', ClipboardCheck], ['Examinations', FileText]] },
+  { group: 'ACADEMICS', items: [['Students', GraduationCap], ['Teachers', Users], ['Courses & Divisions', BookOpen], ['Timetable', CalendarDays], ['Attendance', ClipboardCheck], ['Class Delivery', ClipboardCheck], ['Examinations', FileText]] },
   { group: 'FINANCE', items: [['Fees & Payments', Wallet], ['Teacher Payroll', BadgeDollarSign], ['Financial Reports', FileSpreadsheet], ['Reports Center', FileText]] },
   { group: 'SYSTEM', items: [['Documents', FileText], ['Notifications', Bell], ['Audit Trail', ShieldCheck], ['Settings', Settings]] }
 ];
 
 const ROLE_PAGES = {
-  director: ['Dashboard', 'Branches', 'Users & Roles', 'Students', 'Teachers', 'Courses & Divisions', 'Timetable', 'Attendance', 'Examinations', 'Fees & Payments', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Audit Trail', 'Settings', 'Approvals'],
+  director: ['Dashboard', 'Branches', 'Users & Roles', 'Students', 'Teachers', 'Courses & Divisions', 'Timetable', 'Attendance', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Audit Trail', 'Settings', 'Approvals'],
   branch_manager: ['Dashboard', 'Students', 'Teachers', 'Courses & Divisions', 'Timetable', 'Attendance', 'Examinations', 'Fees & Payments', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Approvals', 'Users & Roles'],
   accountant: ['Dashboard', 'Fees & Payments', 'Financial Reports', 'Reports Center', 'Notifications'],
-  teacher: ['Dashboard', 'Timetable', 'Attendance', 'Examinations', 'Teacher Payroll', 'Reports Center', 'Notifications'],
+  teacher: ['Dashboard', 'Timetable', 'Attendance', 'Class Delivery', 'Examinations', 'Teacher Payroll', 'Reports Center', 'Notifications'],
   student: ['Dashboard', 'Timetable', 'Attendance', 'Examinations', 'Fees & Payments', 'Reports Center', 'Notifications'],
   parent: ['Dashboard', 'Students', 'Timetable', 'Attendance', 'Examinations', 'Fees & Payments', 'Reports Center', 'Notifications']
 };
