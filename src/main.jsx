@@ -76,7 +76,7 @@ function buildMonthlySeries(payments, branches, monthsCount) {
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const bucket = byKey[key];
     if (!bucket) continue;
-    const amt = Number(p.amount) || 0;
+    const amt = (Number(p.amount) || 0) * (p.reversal_of ? -1 : 1);
     if (p.branch_id === gsisId) bucket.gsis += amt;
     else if (p.branch_id === vaId) bucket.va += amt;
   }
@@ -163,7 +163,7 @@ function App() {
       getBranches(session).catch(() => []),
       listRecords('students', session, { select: 'id,branch_id,status,created_at', limit: 500 }).catch(() => []),
       listRecords('teachers', session, { select: 'id,branch_id,employment_status', limit: 500 }).catch(() => []),
-      listRecords('payments', session, { select: 'id,branch_id,student_id,amount,paid_at,receipt_number', order: 'paid_at.desc', limit: 500 }).catch(() => []),
+      listRecords('payments', session, { select: 'id,branch_id,student_id,amount,paid_at,receipt_number,reversal_of', order: 'paid_at.desc', limit: 500 }).catch(() => []),
       listRecords('student_fee_accounts', session, { select: 'id,branch_id,student_id,amount_due', limit: 500 }).catch(() => []),
       listRecords('attendance_correction_requests', session, { select: 'id,branch_id,status,created_at', limit: 200 }).catch(() => []),
       listRecords('approval_requests', session, { select: 'id,branch_id,request_type,status,created_at', limit: 200 }).catch(() => []),
@@ -270,7 +270,7 @@ function App() {
     const activeTeachers = scopedTeachers.filter(t => t.employment_status === 'active').length;
     const scopedPayments = scopeByBranch(dashData.payments);
     const scopedFees = scopeByBranch(dashData.feeAccounts);
-    const collected = scopedPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const collected = scopedPayments.reduce((sum, p) => sum + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0), 0);
     const billedByStudent = {};
     const paidByStudent = {};
     scopedFees.forEach(f => {
@@ -279,7 +279,7 @@ function App() {
     });
     scopedPayments.forEach(p => {
       const k = `${p.branch_id || ''}:${p.student_id || p.id}`;
-      paidByStudent[k] = (paidByStudent[k] || 0) + (Number(p.amount) || 0);
+      paidByStudent[k] = (paidByStudent[k] || 0) + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0);
     });
     const outstanding = Object.entries(billedByStudent).reduce(
       (sum, [k, due]) => sum + Math.max(0, due - (paidByStudent[k] || 0)),
