@@ -1475,7 +1475,6 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       const nextActive = !raw.is_active;
       actions.push({ label: nextActive ? 'Activate' : 'Deactivate', tone: nextActive ? 'approve' : 'reject', table: 'classes', patch: { is_active: nextActive }, msg: nextActive ? 'Class activated.' : 'Class deactivated.' });
     }
-    if (page === 'Classes' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Classes' });
     if (page === 'Timetable' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Timetable' });
     if (page === 'Examinations' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Examinations' });
     if (page === 'Fee Structures' && ctx.canManageFinance) {
