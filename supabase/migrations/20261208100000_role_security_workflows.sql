@@ -657,3 +657,26 @@ for each row execute function private.capture_audit_log();
 
 -- Force correction reviews through the atomic RPC so status and attendance cannot diverge.
 revoke update on public.attendance_correction_requests from authenticated;
+
+-- Extend the audit trail to operational, staffing and financial writes.
+drop trigger if exists audit_teacher_assignments on public.teacher_class_assignments;
+create trigger audit_teacher_assignments after insert or update or delete on public.teacher_class_assignments
+for each row execute function private.capture_audit_log();
+drop trigger if exists audit_teacher_class_records on public.teacher_class_records;
+create trigger audit_teacher_class_records after insert or update on public.teacher_class_records
+for each row execute function private.capture_audit_log();
+drop trigger if exists audit_payments on public.payments;
+create trigger audit_payments after insert on public.payments
+for each row execute function private.capture_audit_log();
+drop trigger if exists audit_fee_accounts on public.student_fee_accounts;
+create trigger audit_fee_accounts after insert or update on public.student_fee_accounts
+for each row execute function private.capture_audit_log();
+drop trigger if exists audit_timetable on public.timetable_entries;
+create trigger audit_timetable after insert or update or delete on public.timetable_entries
+for each row execute function private.capture_audit_log();
+drop trigger if exists audit_teacher_rates on public.teacher_class_rates;
+create trigger audit_teacher_rates after insert or update on public.teacher_class_rates
+for each row execute function private.capture_audit_log();
+drop trigger if exists audit_teachers on public.teachers;
+create trigger audit_teachers after insert or update on public.teachers
+for each row execute function private.capture_audit_log();
