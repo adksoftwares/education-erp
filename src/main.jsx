@@ -181,6 +181,8 @@ function App() {
       setRole(p?.roleLabel || 'User');
       if (p?.memberships?.[0]?.branches?.name) setBranch(p.memberships[0].branches.name);
       else setBranch(DEFAULT_BRANCHES[0]);
+      setPage('Dashboard');
+      setQuery('');
       setShowLogin(false);
     } catch (err) {
       setAuthError(err.message || 'Unable to sign in.');
@@ -219,6 +221,9 @@ function App() {
     setProfile(null);
     setPassword('');
     setPasswordSetup(false);
+    setPage('Dashboard');
+    setQuery('');
+    setDashData({ branches: [], students: [], teachers: [], payments: [], feeAccounts: [], corrections: [], approvals: [], auditLogs: [], notifications: [] });
     setShowLogin(true);
   };
 
@@ -227,6 +232,11 @@ function App() {
     ? ROLE_PAGES.branch_manager.filter(p => !['Fees & Payments', 'Financial Reports'].includes(p))
     : ROLE_PAGES.branch_manager;
   const allowedPages = roleKey === 'branch_manager' ? managerPages : (ROLE_PAGES[roleKey] || ROLE_PAGES.student);
+  useEffect(() => {
+    if (!showLogin && page !== 'Help & Support' && !allowedPages.includes(page)) {
+      setPage('Dashboard');
+    }
+  }, [showLogin, page, allowedPages]);
   const visibleNav = NAV.map(g => ({ ...g, items: g.items.filter(([name]) => allowedPages.includes(name)) })).filter(g => g.items.length);
 
   const branchOptions = useMemo(() => {
