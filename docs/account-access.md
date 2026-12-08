@@ -1,7 +1,7 @@
 # Individual account access and role workspaces
 
 ## Sign-in
-Every person uses an individual Supabase Auth account and their own email/password. The Director creates an account from **Users & Roles** by entering the person's name, email, institution and role. The backend sends an invitation email; the recipient accepts it and completes password setup before signing in.
+Every person uses an individual Supabase Auth account and their own email/password. The Director creates manager, accountant, teacher, student or parent accounts from **Users & Roles**. Branch Managers can invite only Teacher, Student or Parent accounts for their own institution. The backend sends an invitation email; the recipient accepts it and completes password setup before signing in.
 
 The application loads the authenticated profile and active branch memberships after sign-in. A person without an active profile or role assignment cannot enter the workspace.
 
@@ -10,9 +10,9 @@ The application loads the authenticated profile and active branch memberships af
 | Account role | Workspace access |
 | --- | --- |
 | Director / Super Admin | Both institutions, account invitations, institution-wide oversight and all management modules |
-| Branch Manager | Assigned institution's students, teachers, divisions, timetable, attendance, examinations, requests and branch operations |
+| Branch Manager | Assigned institution's students, teachers, divisions, class assignments, timetable, attendance corrections, lesson approvals, examinations, requests and branch operations |
 | Accountant | Good Shepherd finance workspace: fees, payments and financial reports |
-| Teacher | Assigned institution's teaching workspace: timetable, attendance, examinations and own payroll information |
+| Teacher | Assigned classes only: timetable, attendance, correction requests, class delivery submissions, examinations and own payroll information |
 | Student | Own learning portal: published timetable, attendance, published results and own fee information |
 | Parent | Verified linked students' published timetable, attendance, results and student information |
 
@@ -24,10 +24,10 @@ Navigation is filtered by the signed-in role. Branch selection is restricted to 
 - Account creation uses the server-side Supabase service-role key; it is never exposed to the browser.
 - The invitation is assigned to one institution and one branch role.
 - Accountant role assignment is restricted to Good Shepherd International School.
-- Branch memberships and database row-level security remain the authorization source; hiding navigation is not treated as security.
+- Student and Parent logins must be linked to their student records by an authorized manager. Parent-child links are verified at linking time.\n- Teachers see only explicitly assigned classes. Class delivery must be approved before it is counted in payroll.\n- Branch memberships and database row-level security remain the authorization source; hiding navigation is not treated as security.
 
 ## Required deployment configuration
-- Apply the core SQL migration in `supabase/migrations`.
+- Apply both SQL migrations in `supabase/migrations` in filename order.
 - Deploy `supabase/functions/invite-user`.
 - Configure the Edge Function secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the approved `APP_ORIGIN`.
 - Configure Supabase Auth Site URL and Redirect URLs for the deployed frontend, and configure the invitation email provider/template.
