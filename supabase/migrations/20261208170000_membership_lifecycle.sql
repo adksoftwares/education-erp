@@ -31,15 +31,18 @@ begin
     raise exception 'Branch Managers may manage only Teacher, Student and Parent access';
   end if;
 
-  if old.role = 'branch_manager' and old.is_active and not new.is_active
-     and not exists (
-       select 1 from public.branch_memberships other
-       where other.branch_id = old.branch_id
-         and other.role = 'branch_manager'
-         and other.is_active
-         and other.id <> old.id
-     ) then
-    raise exception 'The last active Branch Manager cannot be deactivated';
+  if old.role = 'branch_manager' and old.is_active and not new.is_active then
+    -- Serialize manager deactivations per institution so concurrent changes cannot remove the last manager.
+    perform 1 from public.branches where id = old.branch_id for update;
+    if not exists (
+      select 1 from public.branch_memberships other
+      where other.branch_id = old.branch_id
+        and other.role = 'branch_manager'
+        and other.is_active
+        and other.id <> old.id
+    ) then
+      raise exception 'The last active Branch Manager cannot be deactivated';
+    end if;
   end if;
 
   return new;
