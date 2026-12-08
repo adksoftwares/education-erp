@@ -685,6 +685,25 @@ function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmit, onCl
   );
 }
 
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+function downloadCsv(filename, cols, rows) {
+  const lines = [cols.map(csvCell).join(','), ...rows.map(r => r.map(csvCell).join(','))];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function ManagementWorkspace({ page, branch, query, setQuery, session, profile, go, onDataChange }) {
   if (page === 'Documents' || page === 'Settings' || page === 'Help & Support') {
     return <StaticSystemPage page={page} branch={branch} profile={profile} go={go} />;
@@ -825,6 +844,17 @@ export function ManagementWorkspace({ page, branch, query, setQuery, session, pr
     [rows, query]
   );
 
+  const handleExport = () => {
+    if (!visible.length) {
+      setNotice({ tone: 'warn', text: 'No records in the current view to export.' });
+      return;
+    }
+    const slug = `${page}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const filename = `${slug}-${todayISO()}.csv`;
+    downloadCsv(filename, cols, visible);
+    setNotice({ tone: 'success', text: `Exported ${visible.length} ${visible.length === 1 ? 'record' : 'records'} to ${filename}.` });
+  };
+
   return (
     <>
       <div className="page-heading">
@@ -834,11 +864,8 @@ export function ManagementWorkspace({ page, branch, query, setQuery, session, pr
           <p>{meta.desc}</p>
         </div>
         <div className="heading-actions">
-          <button
-            className="secondary"
-            onClick={() => setNotice({ tone: 'warn', text: 'CSV/PDF export will be enabled once reporting templates are configured.' })}
-          >
-            <Download size={16} /> Export
+          <button className="secondary" onClick={handleExport}>
+            <Download size={16} /> Export CSV
           </button>
           {availableActions.map(key => {
             const def = FORM_DEFS[key];
