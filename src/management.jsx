@@ -798,7 +798,7 @@ function mapRows(page, records, lookups) {
     if (page === 'Fee Structures') return [r.fee_name, branchName, [divisionNames[r.division_id], courseNames[r.course_id]].filter(Boolean).join(' · ') || 'General', 'Rs. ' + r.amount, formatDate(r.effective_from), r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Fees & Payments' && !r.receipt_number) return [r.fee_account_id || r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + (r.balance ?? r.amount_due), formatDate(r.due_date)];
     if (page === 'Fees & Payments') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, r.reversal_of ? 'Reversal' : formatRole(r.payment_method)];
-    if (page === 'Financial Reports') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, r.reversal_of ? 'Reversal' : formatDate(r.paid_at)];
+    if (page === 'Financial Reports') return [r.receipt_number, studentNames[r.student_id] || r.student_id, branchName, 'Rs. ' + r.amount, formatDate(r.paid_at)];
     if (page === 'Timetable') return [r.subject, classNames[r.class_id] || r.class_id, teacherNames[r.teacher_id] || r.teacher_id, formatDateTime(r.starts_at), formatDateTime(r.ends_at)];
     if (page === 'Attendance') return [studentNames[r.student_id] || r.student_id, classNames[r.class_id] || r.class_id, formatDate(r.attendance_date), formatRole(r.status), profileNames[r.marked_by] || r.marked_by];
     if (page === 'Teacher Payroll') return [teacherNames[r.teacher_id] || r.teacher_id, `${r.period_start} – ${r.period_end}`, r.completed_classes, 'Rs. ' + r.gross_amount, formatRole(r.status)];
