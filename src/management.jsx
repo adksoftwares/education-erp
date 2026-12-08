@@ -545,6 +545,24 @@ const FORM_DEFS = {
       return 'Examination marks saved.';
     }
   },
+  'Apply Fee Structure': {
+    title: 'Apply fee structure to students',
+    editTitle: 'Apply fee structure to students',
+    editSubmit: 'Generate student fee accounts',
+    desc: 'Create one fee account for every active student matching this fee structure. Existing student-period charges are skipped.',
+    submit: 'Generate student fee accounts',
+    canAccess: ctx => ctx.canManageFinance,
+    defaults: () => ({ fee_structure_id: '', due_date: todayISO(), academic_period: 'Term 1 ' + new Date().getFullYear() }),
+    fields: () => [
+      { name: 'due_date', label: 'Payment due date', type: 'date', required: true },
+      { name: 'academic_period', label: 'Academic period', placeholder: 'e.g. Term 1 2027', required: true }
+    ],
+    submitData: async (values, ctx) => {
+      const inserted = await rpc('apply_fee_structure_to_students', { p_fee_structure_id: values.fee_structure_id, p_due_date: values.due_date, p_academic_period: values.academic_period.trim() }, ctx.session);
+      const count = Number(inserted) || 0;
+      return `Fee accounts generated for ${count} student ${count === 1 ? 'record' : 'records'}. Existing matching charges were skipped.`;
+    }
+  },
   'Fee Structures': {
     button:'Add fee structure', title:'Create fee structure', editTitle:'Edit fee structure', editSubmit:'Save fee structure',
     desc:'Configure institutional fee tariffs by division or course and effective dates.', submit:'Save fee structure', canAccess:ctx=>ctx.canManageFinance,
@@ -1435,6 +1453,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
     setEditingRecord(record);
     const initialValues = record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx);
+    if (record && key === 'Apply Fee Structure') initialValues.fee_structure_id = record.id;
     if (record && Object.prototype.hasOwnProperty.call(record, 'is_active')) initialValues.is_active = String(record.is_active);
     if (record && key === 'Timetable') {
       const toLocalDateTime = value => { if (!value) return ''; const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
@@ -1500,6 +1519,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     if (page === 'Examinations' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Examinations' });
     if (page === 'Fee Structures' && ctx.canManageFinance) {
       actions.push({ label: 'Edit', tone: '', form: 'Fee Structures' });
+      actions.push({ label: 'Apply to students', tone: 'approve', form: 'Apply Fee Structure' });
       const nextActive = !raw.is_active;
       actions.push({ label: nextActive ? 'Activate' : 'Deactivate', tone: nextActive ? 'approve' : 'reject', table: 'fee_structures', patch: { is_active: nextActive }, msg: nextActive ? 'Fee structure activated.' : 'Fee structure deactivated.' });
     }
