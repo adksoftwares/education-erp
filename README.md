@@ -40,7 +40,7 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 - Teachers submit attendance; submitted attendance cannot be directly edited or deleted by client users. Corrections go through a manager-reviewed request.
 - Students and parents receive read-only access to their own/verified linked information.
 - Payments are append-only; corrections must use reversals/adjustments with audit history.
-- Teacher salary is based on completed and approved classes and the agreed class rate. Cancelled/not-conducted classes are not payable.
+- Teacher salary is generated from completed and approved classes and the effective class rate. Duplicate teacher-period statements are blocked; only managers can approve drafts and only the Director can authorize or mark them paid.
 
 ## Backend setup
 

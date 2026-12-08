@@ -26,10 +26,11 @@ Navigation is filtered by the signed-in role. Branch selection is restricted to 
 - Accountant role assignment is restricted to Good Shepherd International School.
 - Student and Parent logins must be linked to their student records by an authorized manager. Parent-child links are verified at linking time.
 - Teachers see only explicitly assigned classes. Class delivery must be approved before it is counted in payroll.
+- Payroll statements are generated from approved lessons and effective rates; manual amount entry is disabled. Managers can approve drafts, while only the Director can authorize and mark them paid.
 - Branch memberships and database row-level security remain the authorization source; hiding navigation is not treated as security.
 
 ## Required deployment configuration
-- Apply both SQL migrations in `supabase/migrations` in filename order.
+- Apply every SQL migration in `supabase/migrations` in filename order.
 - Deploy `supabase/functions/invite-user`.
 - Configure the Edge Function secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the approved `APP_ORIGIN`.
 - Configure Supabase Auth Site URL and Redirect URLs for the deployed frontend, and configure the invitation email provider/template.

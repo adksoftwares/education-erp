@@ -18,8 +18,6 @@ const MODULES = {
   'Attendance': { title: 'Attendance register', desc: 'Submitted attendance and correction workflows.', table: 'attendance_records', order: 'submitted_at.desc' },
   'Attendance Corrections': { title: 'Attendance correction approvals', desc: 'Review teacher requests and apply approved corrections to the attendance ledger.', table: 'attendance_correction_requests' },
   'Class Delivery': { title: 'Class delivery & approvals', desc: 'Teacher lesson completion submissions and manager approval.', table: 'teacher_class_records' },
-  'Teacher Payroll': { title: 'Teacher payroll', desc: 'Approved class-based earnings and salary statements.', table: 'salary_statements' },
-  'Financial Reports': { title: 'Financial reports', desc: 'Branch-separated collections, arrears and payroll summaries.', table: 'payments' },
   'Approvals': { title: 'Approval centre', desc: 'Review branch requests and authorization workflows.', table: 'approval_requests' },
   'Notifications': { title: 'Notifications', desc: 'System alerts and branch announcements.', table: 'notifications' },
   'Audit Trail': { title: 'Audit trail', desc: 'Trace important record changes and financial activity.', table: 'audit_logs' },
@@ -60,7 +58,7 @@ const PAGE_ACTIONS = {
   'Examinations': ['Examinations', 'Examination Marks'],
   'Fees & Payments': ['Fees & Payments', 'Fee Account'],
   'Financial Reports': ['Fees & Payments', 'Fee Account'],
-  'Teacher Payroll': ['Teacher Payroll', 'Generate Payroll', 'Class Rates'],
+  'Teacher Payroll': ['Generate Payroll', 'Class Rates'],
   'Class Delivery': ['Record Class Delivery'],
   'Approvals': ['Approvals'],
   'Users & Roles': ['Users & Roles']
