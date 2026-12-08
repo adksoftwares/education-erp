@@ -16,6 +16,7 @@ const MODULES = {
   'Fees & Payments': { title: 'Fees & payments', desc: 'Fee structures, student balances and payment receipts.', table: 'payments' },
   'Timetable': { title: 'Timetable planner', desc: 'Class schedules and teaching assignments.', table: 'timetable_entries' },
   'Attendance': { title: 'Attendance register', desc: 'Submitted attendance and correction workflows.', table: 'attendance_records', order: 'submitted_at.desc' },
+  'Attendance Corrections': { title: 'Attendance correction approvals', desc: 'Review teacher requests and apply approved corrections to the attendance ledger.', table: 'attendance_correction_requests' },
   'Class Delivery': { title: 'Class delivery & approvals', desc: 'Teacher lesson completion submissions and manager approval.', table: 'teacher_class_records' },
   'Teacher Payroll': { title: 'Teacher payroll', desc: 'Approved class-based earnings and salary statements.', table: 'salary_statements' },
   'Financial Reports': { title: 'Financial reports', desc: 'Branch-separated collections, arrears and payroll summaries.', table: 'payments' },
@@ -39,6 +40,7 @@ const COLUMNS = {
   'Fees & Payments': ['Receipt / Fee', 'Student', 'Description / Branch', 'Amount', 'Due / Method'],
   'Timetable': ['Subject', 'Class', 'Teacher', 'Starts', 'Ends'],
   'Attendance': ['Student', 'Class', 'Date', 'Status', 'Marked by'],
+  'Attendance Corrections': ['Attendance record', 'Requested by', 'Requested status', 'Reason', 'Request status'],
   'Class Delivery': ['Teacher', 'Class', 'Date', 'Status', 'Approved by'],
   'Teacher Payroll': ['Teacher', 'Period', 'Completed classes', 'Gross amount', 'Status'],
   'Financial Reports': ['Receipt', 'Student', 'Branch', 'Amount', 'Paid at'],
@@ -705,6 +707,7 @@ function mapRows(page, records, lookups) {
     if (page === 'Attendance') return [studentNames[r.student_id] || r.student_id, classNames[r.class_id] || r.class_id, formatDate(r.attendance_date), formatRole(r.status), profileNames[r.marked_by] || r.marked_by];
     if (page === 'Teacher Payroll') return [teacherNames[r.teacher_id] || r.teacher_id, `${r.period_start} – ${r.period_end}`, r.completed_classes, 'Rs. ' + r.gross_amount, formatRole(r.status)];
     if (page === 'Class Delivery') return [teacherNames[r.teacher_id] || r.teacher_id, classNames[r.class_id] || r.class_id, formatDate(r.class_date), formatRole(r.status), profileNames[r.approved_by] || '—'];
+    if (page === 'Attendance Corrections') return [r.attendance_record_id, profileNames[r.requested_by] || r.requested_by, formatRole(r.requested_status), r.reason, formatRole(r.status)];
     if (page === 'Approvals') return [formatRole(r.request_type), branchName, profileNames[r.requested_by] || r.requested_by, formatDate(r.created_at), formatRole(r.status)];
     if (page === 'Notifications') return [r.title, r.body, profileNames[r.recipient_user_id] || r.recipient_user_id, formatDate(r.created_at), r.read_at ? 'Read' : 'Unread'];
     if (page === 'Audit Trail') return [r.action, r.table_name, r.record_id || '—', profileNames[r.actor_user_id] || r.actor_user_id || '—', formatDate(r.created_at)];
@@ -1399,8 +1402,16 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const getRowActions = raw => {
     if (!raw?.id) return [];
     const actions = [];
-    if (page === 'Class Delivery' && ctx.canManageStudents && raw.status === 'pending_approval') {
-      actions.push({ label: 'Approve lesson', tone: 'approve', table: 'teacher_class_records', patch: { status: 'completed', approved_by: ctx.userId, approved_at: new Date().toISOString() }, msg: 'Completed class approved for payroll.' });
+    if (page === 'Attendance Corrections' && ctx.canManageStudents && raw.status === 'pending') {
+      actions.push(
+        {label:'Approve & apply',tone:'approve',rpc:'review_attendance_correction',rpcArgs:{p_request_id:raw.id,p_decision:'approved'},msg:'Attendance correction approved and applied.'},
+        {label:'Reject',tone:'reject',rpc:'review_attendance_correction',rpcArgs:{p_request_id:raw.id,p_decision:'rejected'},msg:'Attendance correction rejected.'}
+      );
+    } else if (page === 'Class Delivery' && ctx.canManageStudents && raw.status === 'pending_approval') {
+      actions.push(
+        { label: 'Approve lesson', tone: 'approve', table: 'teacher_class_records', patch: { status: 'completed', approved_by: ctx.userId, approved_at: new Date().toISOString() }, msg: 'Completed class approved for payroll.' },
+        { label: 'Reject lesson', tone: 'reject', table: 'teacher_class_records', patch: { status: 'not_conducted', approved_by: ctx.userId, approved_at: new Date().toISOString() }, msg: 'Class delivery rejected.' }
+      );
     } else if (page === 'Approvals' && ctx.canManageStudents && raw.status === 'pending') {
       actions.push(
         { label: 'Approve', tone: 'approve', table: 'approval_requests', patch: { status: 'approved', reviewed_by: ctx.userId, reviewed_at: new Date().toISOString() }, msg: 'Approval request approved.' },
@@ -1434,7 +1445,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     const key = `${raw.id}:${act.label}`;
     setRowBusyKey(key);
     try {
-      const updatedRes = await updateRecord(act.table, { id: `eq.${raw.id}` }, act.patch, ctx.session);
+      const updatedRes = act.rpc ? await rpc(act.rpc, act.rpcArgs, ctx.session) : await updateRecord(act.table, { id: `eq.${raw.id}` }, act.patch, ctx.session);
       const updated = Array.isArray(updatedRes) ? updatedRes[0] : updatedRes;
       if (updated?.id) {
         const nextRecords = rawRecords.map(item => (item.id === updated.id ? { ...item, ...updated } : item));
