@@ -11,7 +11,8 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 ## Current milestones
 
 ### Frontend
-- Responsive sign-in and Director/Super Admin dashboard UI.
+- Responsive individual sign-in and role-specific workspaces for Director, Branch Manager, Accountant, Teacher, Student and Parent.
+- Live role dashboard summaries for branch operations, finance, teacher workloads and linked learner records, filtered by Supabase row-level security.
 - Branch switcher for Good Shepherd International School and Victorian Academy.
 - Supabase Auth sign-in, session restoration/refresh and sign-out.
 - Authenticated PostgREST data-access helpers and branch-aware live record loading.
