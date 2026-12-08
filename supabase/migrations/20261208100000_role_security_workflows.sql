@@ -33,12 +33,11 @@ create or replace function private.is_linked_student(p_student_id uuid)
 returns boolean language sql stable security definer set search_path = ''
 as $$
  select exists (select 1 from public.students s
-   where s.id=p_student_id and (
-     s.linked_user_id=(select auth.uid())
-     or (exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active)
-       and exists(select 1 from public.parent_student_links l
-         where l.student_id=s.id and l.parent_user_id=(select auth.uid()) and l.is_verified))
-   ));
+   where s.id=p_student_id
+     and exists(select 1 from public.profiles p where p.id=(select auth.uid()) and p.is_active)
+     and (s.linked_user_id=(select auth.uid())
+       or exists(select 1 from public.parent_student_links l
+         where l.student_id=s.id and l.parent_user_id=(select auth.uid()) and l.is_verified)));
 $$;
 
 create or replace function private.is_enrolled_student(p_class_id uuid)
@@ -89,7 +88,7 @@ for select to authenticated using (
 drop policy if exists "parents read their verified child links" on public.parent_student_links;
 create policy "family and branch managers view parent links" on public.parent_student_links
 for select to authenticated using (
- parent_user_id=(select auth.uid()) or private.is_director()
+ (parent_user_id=(select auth.uid()) and exists(select 1 from public.profiles p where p.id=parent_user_id and p.is_active)) or private.is_director()
  or exists(select 1 from public.students s where s.id=student_id and private.can_manage_students(s.branch_id))
 );
 drop policy if exists "managers create parent links" on public.parent_student_links;
@@ -97,6 +96,7 @@ create policy "managers create parent links" on public.parent_student_links
 for insert to authenticated with check (
  exists(select 1 from public.students s where s.id=student_id and private.can_manage_students(s.branch_id))
  and exists(select 1 from public.branch_memberships m where m.user_id=parent_user_id
+   and m.branch_id=(select s.branch_id from public.students s where s.id=student_id)
    and m.role='parent' and m.is_active)
 );
 drop policy if exists "managers update parent links" on public.parent_student_links;
