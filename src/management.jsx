@@ -1423,6 +1423,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
     setEditingRecord(record);
     const initialValues = record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx);
+    if (record && Object.prototype.hasOwnProperty.call(record, 'is_active')) initialValues.is_active = String(record.is_active);
     if (record && key === 'Timetable') {
       const toLocalDateTime = value => { if (!value) return ''; const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
       initialValues.starts_at = toLocalDateTime(record.starts_at);
