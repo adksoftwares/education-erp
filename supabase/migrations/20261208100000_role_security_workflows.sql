@@ -392,3 +392,60 @@ create policy "finance and linked families view payments" on public.payments
 for select to authenticated using (
  private.can_manage_finance(branch_id) or private.is_linked_student(student_id)
 );
+
+create or replace function private.is_assigned_teacher_in_division(p_branch_id uuid,p_division_id uuid)
+returns boolean language sql stable security definer set search_path=''
+as $$
+ select exists(select 1 from public.teacher_class_assignments a
+   join public.teachers t on t.id=a.teacher_id
+   join public.classes c on c.id=a.class_id
+   where t.user_id=(select auth.uid()) and t.branch_id=p_branch_id
+     and a.branch_id=p_branch_id and a.is_active and t.employment_status='active'
+     and (p_division_id is null or c.division_id=p_division_id));
+$$;
+revoke all on function private.is_assigned_teacher_in_division(uuid,uuid) from public;
+grant execute on function private.is_assigned_teacher_in_division(uuid,uuid) to authenticated;
+
+drop policy if exists "branch users view enrolments" on public.class_enrolments;
+create policy "authorized users view class enrolments" on public.class_enrolments
+for select to authenticated using (
+ exists(select 1 from public.classes c where c.id=class_id and (
+   private.has_branch_role(c.branch_id,array['branch_manager']::text[])
+   or private.is_assigned_teacher(c.branch_id,c.id)
+ ))
+ or private.is_linked_student(student_id)
+);
+
+drop policy if exists "branch users view classes" on public.classes;
+create policy "authorized users view classes" on public.classes
+for select to authenticated using (
+ private.has_branch_role(branch_id,array['branch_manager','accountant']::text[])
+ or private.is_assigned_teacher(branch_id,id)
+ or private.is_enrolled_student(id)
+);
+
+drop policy if exists "teachers and managers view salary rates" on public.teacher_class_rates;
+create policy "teachers view own rates and managers view branch rates" on public.teacher_class_rates
+for select to authenticated using (
+ private.can_manage_students(branch_id)
+ or exists(select 1 from public.teachers t where t.id=teacher_id and t.user_id=(select auth.uid()))
+);
+
+drop policy if exists "branch staff view teacher class records" on public.teacher_class_records;
+create policy "assigned teachers view own class records" on public.teacher_class_records
+for select to authenticated using (
+ private.can_manage_students(branch_id)
+ or (private.is_assigned_teacher(branch_id,class_id)
+   and exists(select 1 from public.teachers t where t.id=teacher_id and t.user_id=(select auth.uid())))
+);
+
+drop policy if exists "staff and linked families view published marks" on public.examination_marks;
+create policy "assigned teachers and linked families view published marks" on public.examination_marks
+for select to authenticated using (
+ exists(select 1 from public.examinations e where e.id=examination_id
+   and (private.has_branch_role(e.branch_id,array['branch_manager']::text[])
+     or private.is_assigned_teacher_in_division(e.branch_id,e.division_id)))
+ or (published_at is not null
+   and exists(select 1 from public.examinations e where e.id=examination_id and e.status='published')
+   and private.is_linked_student(student_id))
+);
