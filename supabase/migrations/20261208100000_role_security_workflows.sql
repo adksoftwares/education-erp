@@ -91,13 +91,15 @@ for select to authenticated using (
  parent_user_id=(select auth.uid()) or private.is_director()
  or exists(select 1 from public.students s where s.id=student_id and private.can_manage_students(s.branch_id))
 );
-create policy if not exists "managers create parent links" on public.parent_student_links
+drop policy if exists "managers create parent links" on public.parent_student_links;
+create policy "managers create parent links" on public.parent_student_links
 for insert to authenticated with check (
  exists(select 1 from public.students s where s.id=student_id and private.can_manage_students(s.branch_id))
  and exists(select 1 from public.branch_memberships m where m.user_id=parent_user_id
    and m.role='parent' and m.is_active)
 );
-create policy if not exists "managers update parent links" on public.parent_student_links
+drop policy if exists "managers update parent links" on public.parent_student_links;
+create policy "managers update parent links" on public.parent_student_links
 for update to authenticated using (
  exists(select 1 from public.students s where s.id=student_id and private.can_manage_students(s.branch_id))
 ) with check (
