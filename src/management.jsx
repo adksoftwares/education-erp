@@ -12,6 +12,7 @@ const MODULES = {
   'Students': { title: 'Student directory', desc: 'Student registrations and branch-linked records.', table: 'students' },
   'Teachers': { title: 'Teacher directory', desc: 'Staff profiles and employment details.', table: 'teachers' },
   'Courses & Divisions': { title: 'Courses & divisions', desc: 'Programmes, divisions and course ownership.', table: 'courses' },
+  'Classes': { title: 'Class catalogue', desc: 'Institution classes, divisions, courses and academic years.', table: 'classes' },
   'Examinations': { title: 'Examinations & marks', desc: 'Examination schedules and academic results.', table: 'examinations' },
   'Fee Structures': { title: 'Fee structures & tariffs', desc: 'Institutional fee tariffs and effective dates.', table: 'fee_structures' },
   'Fees & Payments': { title: 'Fees & payments', desc: 'Fee structures, student balances and payment receipts.', table: 'payments' },
@@ -35,6 +36,7 @@ const COLUMNS = {
   'Students': ['Student ID', 'Student name', 'Branch', 'Division / grade', 'Status'],
   'Teachers': ['Employee ID', 'Teacher account', 'Branch', 'Qualifications', 'Status'],
   'Courses & Divisions': ['Course code', 'Course / division', 'Branch', 'Division', 'Status'],
+  'Classes': ['Class name', 'Branch', 'Division', 'Course', 'Academic year', 'Status'],
   'Examinations': ['Exam', 'Branch', 'Division', 'Date', 'Status'],
   'Fee Structures': ['Fee name', 'Branch', 'Division / course', 'Amount', 'Effective from', 'Status'],
   'Fees & Payments': ['Receipt / Fee', 'Student', 'Description / Branch', 'Amount', 'Due / Method'],
@@ -54,8 +56,9 @@ const COLUMNS = {
 const PAGE_ACTIONS = {
   'Students': ['Students', 'Enrolments', 'Link Student Account', 'Link Parent Account'],
   'Teachers': ['Teachers', 'Assign Classes'],
-  'Courses & Divisions': ['Courses & Divisions', 'Classes'],
-  'Timetable': ['Timetable', 'Classes'],
+  'Courses & Divisions': ['Courses & Divisions'],
+  'Classes': ['Classes'],
+  'Timetable': ['Timetable'],
   'Attendance': ['Attendance', 'Attendance Correction'],
   'Examinations': ['Examinations', 'Examination Marks'],
   'Fee Structures': ['Fee Structures'],
@@ -746,6 +749,7 @@ function mapRows(page, records, lookups) {
     if (page === 'Students') return [r.student_number, r.full_name, branchName, divisionName, formatRole(r.status)];
     if (page === 'Teachers') return [r.employee_number, profileNames[r.user_id] || r.user_id, branchName, r.qualifications || '—', formatRole(r.employment_status)];
     if (page === 'Courses & Divisions') return [r.course_code || '—', r.name, branchName, divisionName, r.is_active ? 'Active' : 'Inactive'];
+    if (page === 'Classes') return [r.name, branchName, divisionName, courseNames[r.course_id] || '—', r.academic_year || '—', r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Examinations') return [r.name, branchName, divisionName, formatDate(r.exam_date), formatRole(r.status)];
     if (page === 'Fee Structures') return [r.fee_name, branchName, [divisionNames[r.division_id], courseNames[r.course_id]].filter(Boolean).join(' · ') || 'General', 'Rs. ' + r.amount, formatDate(r.effective_from), r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Fees & Payments' && !r.receipt_number) return [r.fee_account_id || r.id, studentNames[r.student_id] || r.student_id, r.description, 'Rs. ' + (r.balance ?? r.amount_due), formatDate(r.due_date)];
@@ -1466,6 +1470,11 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
     if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
     if (page === 'Courses & Divisions' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Courses & Divisions' });
+    if (page === 'Classes' && ctx.canManageStudents) {
+      actions.push({ label: 'Edit', tone: '', form: 'Classes' });
+      const nextActive = !raw.is_active;
+      actions.push({ label: nextActive ? 'Activate' : 'Deactivate', tone: nextActive ? 'approve' : 'reject', table: 'classes', patch: { is_active: nextActive }, msg: nextActive ? 'Class activated.' : 'Class deactivated.' });
+    }
     if (page === 'Classes' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Classes' });
     if (page === 'Timetable' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Timetable' });
     if (page === 'Examinations' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Examinations' });
