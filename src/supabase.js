@@ -20,6 +20,7 @@ export async function requestPasswordReset(email){return request('/auth/v1/recov
 export async function signOut(){const raw=localStorage.getItem(SESSION_KEY);if(raw){try{const session=JSON.parse(raw);await request('/auth/v1/logout',{method:'POST',token:session.access_token});}catch{/* local sign-out still proceeds */}}localStorage.removeItem(SESSION_KEY);localStorage.removeItem(PROFILE_CACHE_KEY);}
 
 export async function inviteUser(payload,session){return request('/functions/v1/invite-user',{method:'POST',body:payload,token:session.access_token});}
+export async function manageUser(payload,session){return request('/functions/v1/manage-user',{method:'POST',body:payload,token:session.access_token});}
 
 export async function listInstitutionDocuments(branchId,session){
  return request('/storage/v1/object/list/education-documents',{method:'POST',body:{prefix:branchId,limit:100,offset:0,sortBy:{column:'created_at',order:'desc'}},token:session.access_token});
