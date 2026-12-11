@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppErrorBoundary } from './app-error-boundary.jsx';
 import { createRoot } from 'react-dom/client';
 import {
   LayoutDashboard, Users, GraduationCap, BookOpen, CalendarDays, ClipboardCheck,
@@ -752,4 +753,4 @@ function GenericPage(props) {
   return <ManagementWorkspace {...props} />;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<React.StrictMode><AppErrorBoundary><App /></AppErrorBoundary></React.StrictMode>);
