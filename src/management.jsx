@@ -8,6 +8,7 @@ import {
 } from './supabase.js';
 import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 import { TimetableWorkspace } from './timetable-workspace.jsx';
+import { CourseModulesWorkspace } from './course-modules.jsx';
 
 const MODULES = {
   'Students': { title: 'Student directory', desc: 'Student registrations and branch-linked records.', table: 'students' },
@@ -1336,6 +1337,9 @@ export function ManagementWorkspace(props) {
   const { page, branch, session, profile, go, onDataChange } = props;
   if (page === 'Timetable') {
     return <TimetableWorkspace branch={branch} session={session} profile={profile} />;
+  }
+  if (page === 'Course Modules') {
+    return <CourseModulesWorkspace branch={branch} session={session} profile={profile} />;
   }
   if (page === 'Reports Center') {
     return <ReportsCenter branch={branch} session={session} profile={profile} />;

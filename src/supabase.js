@@ -45,3 +45,34 @@ export async function downloadInstitutionDocument(path,session){
  if(!response.ok)throw new Error('Unable to download document ('+response.status+').');
  return response.blob();
 }
+
+
+const COURSE_MODULE_BUCKET = 'course-modules';
+export async function uploadCourseModuleFile(branchId,moduleId,file,session){
+ config();
+ if(!branchId||!moduleId||!file)throw new Error('Choose a course material file.');
+ if(file.size>30*1024*1024)throw new Error('Course material files must be 30 MB or smaller.');
+ const safeName=String(file.name).replace(/[\\/\\\\]/g,'_').replace(/[^a-zA-Z0-9._ -]/g,'_');
+ const path=branchId+'/'+moduleId+'/'+Date.now()+'-'+safeName;
+ const response=await fetch(URL.replace(/\/$/,'')+'/storage/v1/object/'+COURSE_MODULE_BUCKET+'/'+path.split('/').map(encodeURIComponent).join('/'),{
+  method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':file.type||'application/octet-stream','x-upsert':'true'},body:file
+ });
+ const data=await response.json().catch(()=>null);
+ if(!response.ok)throw new Error(data?.message||data?.error||'Course material upload failed ('+response.status+').');
+ return {path,name:safeName,type:file.type||'application/octet-stream',size:file.size};
+}
+export async function downloadCourseModuleFile(path,session){
+ config();
+ const response=await fetch(URL.replace(/\/$/,'')+'/storage/v1/object/authenticated/'+COURSE_MODULE_BUCKET+'/'+path.split('/').map(encodeURIComponent).join('/'),{
+  headers:{apikey:KEY,Authorization:'Bearer '+session.access_token}
+ });
+ if(!response.ok)throw new Error('Unable to download course material ('+response.status+').');
+ return response.blob();
+}
+export async function deleteCourseModuleFile(path,session){
+ config();
+ const response=await fetch(URL.replace(/\/$/,'')+'/storage/v1/object/'+COURSE_MODULE_BUCKET,{
+  method:'DELETE',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[path]})
+ });
+ if(!response.ok){const data=await response.json().catch(()=>null);throw new Error(data?.message||'Unable to remove course material.');}
+}
