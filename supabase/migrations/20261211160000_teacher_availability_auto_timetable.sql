@@ -147,6 +147,11 @@ begin
        or not exists(select 1 from public.classes c where c.id=v_class and c.branch_id=p_branch_id and c.is_active) then
       raise exception 'Select an active teacher and class from this institution only.';
     end if;
+    -- Keep class-level teacher permissions in sync with the published timetable.
+    insert into public.teacher_class_assignments(branch_id,teacher_id,class_id,subject,assigned_by,is_active)
+    values(p_branch_id,v_teacher,v_class,v_subject,auth.uid(),true)
+    on conflict (teacher_id,class_id,subject) do update set is_active=true;
+
     insert into public.timetable_entries(branch_id,class_id,teacher_id,subject,classroom,starts_at,ends_at,status,created_by,recurrence_day_of_week,recurrence_start_time,recurrence_end_time,effective_from,effective_until)
     values(p_branch_id,v_class,v_teacher,v_subject,v_room,v_start,v_end,'published',auth.uid(),v_day,v_slot,v_slot+interval '1 hour',(v_start at time zone 'Asia/Colombo')::date,null)
     returning * into v_inserted;
