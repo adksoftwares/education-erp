@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BookOpen, Download, FileText, Plus, Search, Pencil, X, UploadCloud, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
+import './course-modules.css';
 import { getBranches, listRecords, insertRecord, updateRecord, uploadCourseModuleFile, downloadCourseModuleFile, deleteCourseModuleFile } from './supabase.js';
 
 const MAX_FILE_SIZE = 30 * 1024 * 1024;
