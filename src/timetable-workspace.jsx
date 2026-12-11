@@ -70,7 +70,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
         listRecords('teachers', session, { select: 'id,branch_id,user_id,employee_number,employment_status', filters: { branch_id: 'eq.' + id }, order: 'employee_number.asc', limit: 500 }),
         listRecords('classes', session, { select: 'id,branch_id,name,is_active', filters: { branch_id: 'eq.' + id }, order: 'name.asc', limit: 500 }),
         listRecords('profiles', session, { select: 'id,full_name', limit: 1000 }),
-        listRecords('timetable_entries', session, { select: 'id,branch_id,class_id,teacher_id,subject,classroom,starts_at,ends_at,status', filters: { branch_id: 'eq.' + id, starts_at: 'gte.' + localIso(week, 0), ends_at: 'lt.' + localIso(addDays(week, 7), 0) }, order: 'starts_at.asc', limit: 1000 })
+        listRecords('timetable_entries', session, { select: 'id,branch_id,class_id,teacher_id,subject,classroom,starts_at,ends_at,status,recurrence_day_of_week,recurrence_start_time,recurrence_end_time,effective_from,effective_until', filters: { branch_id: 'eq.' + id }, order: 'starts_at.asc', limit: 2000 })
       ]);
       setTeachers(teacherRows.filter(t => t.employment_status === 'active'));
       setClasses(classRows.filter(c => c.is_active));
@@ -101,7 +101,14 @@ export function TimetableWorkspace({ branch, session, profile }) {
     return t ? profileNames[t.user_id] || t.employee_number : 'Teacher';
   };
   const className = id => classes.find(x => x.id === id)?.name || 'Class';
-  const ownEntries = useMemo(() => entries.filter(e => isTeacher ? e.teacher_id === teacherId : true), [entries, isTeacher, teacherId]);
+  const ownEntries = useMemo(() => entries.filter(e => {
+    const date = e.recurrence_day_of_week == null ? new Date(e.starts_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' }) : null;
+    const occurs = e.recurrence_day_of_week != null
+      ? Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 0)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 1)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 2)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 3)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 4)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 5)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 6))
+      : date >= week && date <= addDays(week, 6);
+    const inRange = e.recurrence_day_of_week == null || ((!e.effective_from || e.effective_from <= addDays(week, 6)) && (!e.effective_until || e.effective_until >= week));
+    return occurs && inRange && (!isTeacher || e.teacher_id === teacherId);
+  }), [entries, week, isTeacher, teacherId]);
   const availableByTeacher = useMemo(() => {
     const map = new Map();
     availability.filter(a => a.is_available).forEach(a => map.set(a.teacher_id + ':' + slotKey(a.weekday, Number(String(a.slot_start).slice(0, 2))), true));
@@ -151,10 +158,15 @@ export function TimetableWorkspace({ branch, session, profile }) {
     const invalid = requests.find(r => !r.class_id || !r.teacher_id || !r.subject.trim() || Number(r.sessions) < 1 || Number(r.sessions) > 7);
     if (invalid) return setError('Every lesson row needs a batch, subject, teacher and 1–7 sessions per week.');
     const planned = [];
-    const teacherBusy = new Set(entries.filter(e => e.status !== 'cancelled').map(e => e.teacher_id + ':' + new Date(e.starts_at).toLocaleString('en-GB', { timeZone: 'Asia/Colombo', weekday: 'short' }) + ':' + new Date(e.starts_at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', hour12: false })));
-    const classBusy = new Set(entries.filter(e => e.status !== 'cancelled').map(e => e.class_id + ':' + new Date(e.starts_at).toLocaleString('en-GB', { timeZone: 'Asia/Colombo', weekday: 'short' }) + ':' + new Date(e.starts_at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', hour12: false })));
-    const roomBusy = new Set(entries.filter(e => e.status !== 'cancelled' && e.classroom).map(e => e.classroom.trim().toLowerCase() + ':' + new Date(e.starts_at).toLocaleString('en-GB', { timeZone: 'Asia/Colombo', weekday: 'short' }) + ':' + new Date(e.starts_at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', hour12: false })));
-    const dayLabel = d => DAYS[d];
+    const existingSlotKey = e => {
+      const day = e.recurrence_day_of_week == null ? getWeekday(new Date(e.starts_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })) : Number(e.recurrence_day_of_week);
+      const hour = e.recurrence_start_time ? Number(String(e.recurrence_start_time).slice(0, 2)) : Number(new Date(e.starts_at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', hour12: false }));
+      return day + ':' + pad(hour);
+    };
+    const activeEntries = entries.filter(e => e.status !== 'cancelled' && (e.recurrence_day_of_week == null || ((!e.effective_from || e.effective_from <= addDays(week, 6)) && (!e.effective_until || e.effective_until >= week))));
+    const teacherBusy = new Set(activeEntries.map(e => e.teacher_id + ':' + existingSlotKey(e)));
+    const classBusy = new Set(activeEntries.map(e => e.class_id + ':' + existingSlotKey(e)));
+    const roomBusy = new Set(activeEntries.filter(e => e.classroom).map(e => e.classroom.trim().toLowerCase() + ':' + existingSlotKey(e)));
     const candidates = Array.from({ length: 7 }, (_, day) => Array.from(HOURS, hour => ({ day, hour }))).flat();
     for (const request of requests) {
       let count = 0;
@@ -165,7 +177,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
         const key = request.teacher_id + ':' + slotKey(day, hour);
         if (!availableByTeacher.get(key)) continue;
         const date = addDays(week, day);
-        const busyKey = dayLabel(day) + ':' + pad(hour);
+        const busyKey = day + ':' + pad(hour);
         if (teacherBusy.has(request.teacher_id + ':' + busyKey) || classBusy.has(request.class_id + ':' + busyKey)) continue;
         const roomKey = request.classroom.trim().toLowerCase() + ':' + busyKey;
         if (request.classroom.trim() && roomBusy.has(roomKey)) continue;
@@ -173,7 +185,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
         planned.push({
           branch_id: branchId, class_id: request.class_id, teacher_id: request.teacher_id,
           subject: request.subject.trim(), classroom: request.classroom.trim() || null,
-          starts_at: localIso(date, hour), ends_at: localIso(date, hour + 1), status: 'published'
+          starts_at: localIso(date, hour), ends_at: localIso(date, hour + 1), status: 'published', recurrence_day_of_week: day, recurrence_start_time: pad(hour) + ':00:00', recurrence_end_time: pad(hour + 1) + ':00:00', effective_from: week, effective_until: null
         });
         teacherBusy.add(request.teacher_id + ':' + busyKey);
         classBusy.add(request.class_id + ':' + busyKey);
@@ -201,8 +213,8 @@ export function TimetableWorkspace({ branch, session, profile }) {
   const slotFor = entry => {
     const date = new Date(entry.starts_at);
     const localDate = date.toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
-    const day = getWeekday(localDate);
-    const hour = Number(date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', hour12: false }));
+    const day = entry.recurrence_day_of_week == null ? getWeekday(localDate) : Number(entry.recurrence_day_of_week);
+    const hour = entry.recurrence_start_time ? Number(String(entry.recurrence_start_time).slice(0, 2)) : Number(date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', hour12: false }));
     return { day, hour };
   };
 
@@ -264,7 +276,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
         <div className="tt-section-head"><div><h3>{isStudent ? 'My class timetable' : isTeacher ? 'My teaching timetable' : 'Published timetable'}</h3><p>{isStudent ? 'Only published lessons for your enrolled classes are shown.' : 'Weekly class schedule for the selected institution.'}</p></div><span className="tt-count">{ownEntries.length} lessons</span></div>
         <div className="tt-week-grid">{DAYS.map((day,d)=> {
           const dayEntries=ownEntries.filter(e=>slotFor(e).day===d).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
-          return <div className="tt-day-column" key={day}><h4>{day}</h4>{dayEntries.map(e=><article className="tt-lesson" key={e.id}><b>{e.starts_at ? new Date(e.starts_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Colombo',hour:'2-digit',minute:'2-digit'}) : ''}</b><strong>{e.subject}</strong><span>{className(e.class_id)}</span>{!isTeacher && <small>{teacherName(e.teacher_id)}</small>}{e.classroom && <small>Room {e.classroom}</small>}</article>)}{!dayEntries.length&&<p className="tt-no-class">No classes</p>}</div>;
+          return <div className="tt-day-column" key={day}><h4>{day}</h4>{dayEntries.map(e=><article className="tt-lesson" key={e.id}><b>{e.recurrence_start_time ? String(e.recurrence_start_time).slice(0,5) : e.starts_at ? new Date(e.starts_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Colombo',hour:'2-digit',minute:'2-digit'}) : ''}</b><strong>{e.subject}</strong><span>{className(e.class_id)}</span>{!isTeacher && <small>{teacherName(e.teacher_id)}</small>}{e.classroom && <small>Room {e.classroom}</small>}</article>)}{!dayEntries.length&&<p className="tt-no-class">No classes</p>}</div>;
         })}</div>
       </section>
     </div>
