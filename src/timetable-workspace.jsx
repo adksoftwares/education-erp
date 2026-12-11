@@ -107,7 +107,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
       ? Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 0)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 1)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 2)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 3)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 4)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 5)) || Number(e.recurrence_day_of_week) === getWeekday(addDays(week, 6))
       : date >= week && date <= addDays(week, 6);
     const inRange = e.recurrence_day_of_week == null || ((!e.effective_from || e.effective_from <= addDays(week, 6)) && (!e.effective_until || e.effective_until >= week));
-    return occurs && inRange && (!isTeacher || e.teacher_id === teacherId);
+    return occurs && inRange && e.status !== 'cancelled' && (!isTeacher || e.teacher_id === teacherId);
   }), [entries, week, isTeacher, teacherId]);
   const availableByTeacher = useMemo(() => {
     const map = new Map();
@@ -163,7 +163,9 @@ export function TimetableWorkspace({ branch, session, profile }) {
       const hour = e.recurrence_start_time ? Number(String(e.recurrence_start_time).slice(0, 2)) : Number(new Date(e.starts_at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', hour12: false }));
       return day + ':' + pad(hour);
     };
-    const activeEntries = entries.filter(e => e.status !== 'cancelled' && (e.recurrence_day_of_week == null || ((!e.effective_from || e.effective_from <= addDays(week, 6)) && (!e.effective_until || e.effective_until >= week))));
+    const activeEntries = entries.filter(e => e.status !== 'cancelled' && (e.recurrence_day_of_week == null
+      ? (() => { const date = new Date(e.starts_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' }); return date >= week && date <= addDays(week, 6); })()
+      : ((!e.effective_from || e.effective_from <= addDays(week, 6)) && (!e.effective_until || e.effective_until >= week))));
     const teacherBusy = new Set(activeEntries.map(e => e.teacher_id + ':' + existingSlotKey(e)));
     const classBusy = new Set(activeEntries.map(e => e.class_id + ':' + existingSlotKey(e)));
     const roomBusy = new Set(activeEntries.filter(e => e.classroom).map(e => e.classroom.trim().toLowerCase() + ':' + existingSlotKey(e)));
