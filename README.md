@@ -72,3 +72,13 @@ The repository includes the director-only Edge Function at `supabase/functions/i
 - The frontend includes keyboard skip navigation, visible focus states, reduced-motion support, responsive mobile navigation, a startup state, a rendering-error boundary and visible dashboard data errors.
 - Dashboard data failures are surfaced instead of being silently represented as empty/zero records.
 - Runtime deployment still requires a dedicated Supabase project, all migrations applied in order, Auth invitation Edge Function deployed, environment variables configured, and live role/RLS checks. A successful frontend build alone does not certify the backend or institution data as production-ready.
+
+
+## Teacher availability and automatic timetable
+
+- Teachers maintain their recurring weekly free-hour grid: Sunday–Saturday, 09:00–18:00, one-hour slots.
+- Institution managers and the Director can view teacher availability for planning.
+- Managers add one or more batch/class + subject + teacher + weekly lesson count rows, generate a conflict-aware preview, then publish the timetable.
+- The scheduler respects teacher availability, existing teacher/class/room bookings and the one-hour slot rule. Database exclusion constraints remain the final protection against overlapping sessions.
+- Teachers see their own teaching timetable; students see published timetable entries only for their enrolled classes.
+- Apply `20261211160000_teacher_availability_auto_timetable.sql` after the existing migrations before using this workflow. The Education ERP Supabase project has not yet been provisioned, so this migration is committed but not applied to a live database.
