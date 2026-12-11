@@ -4,7 +4,7 @@ import {
   X, RefreshCw, ShieldCheck, Settings, CircleHelp, UserPlus, Upload
 } from 'lucide-react';
 import {
-  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser, rpc, listInstitutionDocuments, uploadInstitutionDocument, downloadInstitutionDocument
+  isSupabaseConfigured, listRecords, getBranches, insertRecord, updateRecord, inviteUser, manageUser, rpc, listInstitutionDocuments, uploadInstitutionDocument, downloadInstitutionDocument
 } from './supabase.js';
 import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 import { TimetableWorkspace } from './timetable-workspace.jsx';
@@ -807,6 +807,20 @@ const FORM_DEFS = {
       }, ctx.session);
       return `Invitation sent to ${res?.email || values.email}. The user must accept the email invitation and set a password before signing in.`;
     }
+  },
+  'Edit Account': {
+    title: 'Edit account details',
+    desc: 'Update the account holder name and sign-in email address.',
+    submit: 'Save account details',
+    defaults: record => ({ full_name: record?.profiles?.full_name || '', email: record?.profiles?.email || '', branch_id: record?.branch_id || '' }),
+    fields: values => [
+      { name: 'full_name', label: 'Full name', required: true },
+      { name: 'email', label: 'Email address', type: 'email', required: true }
+    ],
+    updateData: async (values, ctx, record) => {
+      await manageUser({ action: 'update', user_id: record.user_id, branch_id: record.branch_id, full_name: values.full_name.trim(), email: values.email.trim() }, ctx.session);
+      return 'Account details updated successfully.';
+    }
   }
 };
 
@@ -1560,7 +1574,12 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const getRowActions = raw => {
     if (!raw?.id) return [];
     const actions = [];
-    if (page === 'Managers') return actions;
+    if (page === 'Managers' && ctx.isDirector && raw.user_id !== ctx.userId) {
+      actions.push({ label: 'Edit details', tone: '', form: 'Edit Account' });
+      actions.push({ label: 'Reset password', tone: '', accountAction: 'reset_password' });
+      actions.push({ label: 'Delete account', tone: 'reject', accountAction: 'delete' });
+      return actions;
+    }
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
     if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
     if (page === 'Courses & Divisions' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Courses & Divisions' });
@@ -1592,6 +1611,9 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     if (page === 'Users & Roles' && (ctx.isDirector || ctx.canManageStudents) && raw.user_id !== ctx.userId) {
       const canManageMembership = ctx.isDirector || ['teacher', 'student', 'parent'].includes(raw.role);
       if (canManageMembership) {
+        actions.push({ label: 'Edit details', tone: '', form: 'Edit Account' });
+        actions.push({ label: 'Reset password', tone: '', accountAction: 'reset_password' });
+        actions.push({ label: 'Delete account', tone: 'reject', accountAction: 'delete' });
         const nextActive = !raw.is_active;
         actions.push({ label: nextActive ? 'Reactivate access' : 'Deactivate access', tone: nextActive ? 'approve' : 'reject', table: 'branch_memberships', patch: { is_active: nextActive }, msg: nextActive ? 'Institution access reactivated.' : 'Institution access deactivated.' });
       }
@@ -1636,6 +1658,25 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const hasRowActions = rowEntries.some(e => getRowActions(e.raw).length > 0);
 
   const handleRowAction = async (raw, act) => {
+    if (act.accountAction) {
+      const key = String(recordKey(raw)) + ':' + act.label;
+      const confirmation = act.accountAction === 'delete'
+        ? window.confirm('Permanently delete the account for ' + (raw.profiles?.full_name || raw.user_id) + '? This cannot be undone.')
+        : true;
+      if (!confirmation) return;
+      setRowBusyKey(key);
+      try {
+        const result = await manageUser({ action: act.accountAction, user_id: raw.user_id, branch_id: raw.branch_id }, ctx.session);
+        await load();
+        onDataChange?.();
+        setNotice({ tone: 'success', text: act.accountAction === 'delete' ? 'Account permanently deleted.' : 'Password reset email sent to ' + (result?.email || raw.profiles?.email || 'the user') + '.' });
+      } catch (e) {
+        setNotice({ tone: 'warn', text: e.message || 'Unable to manage this account.' });
+      } finally {
+        setRowBusyKey('');
+      }
+      return;
+    }
     if (act.exportReceipt) {
       const student = lookups.students.find(s => s.id === raw.student_id);
       const branchName = lookups.branches.find(b => b.id === raw.branch_id)?.name || branch;
