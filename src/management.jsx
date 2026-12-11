@@ -8,6 +8,7 @@ import {
 } from './supabase.js';
 import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 import { TimetableWorkspace } from './timetable-workspace.jsx';
+import { CourseModulesWorkspace } from './course-modules.jsx';
 
 const MODULES = {
   'Students': { title: 'Student directory', desc: 'Student registrations and branch-linked records.', table: 'students' },
