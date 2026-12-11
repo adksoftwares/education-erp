@@ -32,7 +32,7 @@ export function RoleDashboard({ profile, go, branch, session }) {
     if (!session?.access_token || role === 'director') { setLoading(false); return () => { active = false; }; }
     setLoading(true);
     setError('');
-    const get = (table, select, filters = {}) => listRecords(table, session, { select, filters, limit: 300 }).catch(() => []);
+    const get = (table, select, filters = {}) => listRecords(table, session, { select, filters, limit: 300 });
     const requests = [
       get('notifications', 'id,read_at'),
       get('students', 'id,branch_id,status,full_name,student_number'),

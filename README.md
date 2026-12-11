@@ -62,3 +62,13 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the hosting envir
 ## Secure user invitations
 
 The repository includes the director-only Edge Function at `supabase/functions/invite-user/index.ts`. Deploy it to the dedicated Education ERP Supabase project and configure the function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `APP_ORIGIN`. The service-role key must remain a server-side function secret and must never be added to Vite/browser environment variables. The function validates the caller's Supabase access token, requires an active Director profile, sends an Auth invitation, and creates the profile and branch membership. The function source is committed but has not been deployed because no Education ERP Supabase project is connected.
+
+
+## Frontend and production baseline
+
+- React, Vite and the React plugin are pinned to exact versions; the npm lockfile is kept in sync for repeatable CI installs.
+- GitHub Actions installs from the lockfile and creates the Vite production build on pushes and pull requests.
+- Vercel deployment configuration serves the SPA fallback and applies baseline browser security headers. Review the Content Security Policy against any custom Supabase domain or additional third-party integrations before launch.
+- The frontend includes keyboard skip navigation, visible focus states, reduced-motion support, responsive mobile navigation, a startup state, a rendering-error boundary and visible dashboard data errors.
+- Dashboard data failures are surfaced instead of being silently represented as empty/zero records.
+- Runtime deployment still requires a dedicated Supabase project, all migrations applied in order, Auth invitation Edge Function deployed, environment variables configured, and live role/RLS checks. A successful frontend build alone does not certify the backend or institution data as production-ready.

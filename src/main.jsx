@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppErrorBoundary } from './app-error-boundary.jsx';
 import { createRoot } from 'react-dom/client';
 import {
   LayoutDashboard, Users, GraduationCap, BookOpen, CalendarDays, ClipboardCheck,
@@ -115,6 +116,7 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const emailInputRef = useRef(null);
   const passwordInputRef = useRef(null);
+  const [dashboardError, setDashboardError] = useState('');
   const [dashData, setDashData] = useState({
     branches: [],
     students: [],
@@ -153,26 +155,28 @@ function App() {
 
   const loadDashboard = useCallback(async () => {
     if (!session || passwordSetup) return;
-    if (roleKey !== 'director') {
-      const notifications = await listRecords('notifications', session, { select: 'id,read_at', limit: 100 }).catch(() => []);
-      setDashData(prev => ({ ...prev, notifications }));
-      return;
+    setDashboardError('');
+    try {
+      if (roleKey !== 'director') {
+        const notifications = await listRecords('notifications', session, { select: 'id,read_at', limit: 100 });
+        setDashData(prev => ({ ...prev, notifications }));
+        return;
+      }
+      const [branches, students, teachers, payments, feeAccounts, corrections, approvals, auditLogs, notifications] = await Promise.all([
+        getBranches(session),
+        listRecords('students', session, { select: 'id,branch_id,status,created_at', limit: 500 }),
+        listRecords('teachers', session, { select: 'id,branch_id,employment_status', limit: 500 }),
+        listRecords('payments', session, { select: 'id,branch_id,student_id,amount,paid_at,receipt_number,reversal_of', order: 'paid_at.desc', limit: 500 }),
+        listRecords('student_fee_accounts', session, { select: 'id,branch_id,student_id,amount_due', limit: 500 }),
+        listRecords('attendance_correction_requests', session, { select: 'id,branch_id,status,created_at', limit: 200 }),
+        listRecords('approval_requests', session, { select: 'id,branch_id,request_type,status,created_at', limit: 200 }),
+        listRecords('audit_logs', session, { select: 'id,branch_id,action,table_name,record_id,created_at', order: 'created_at.desc', limit: 6 }),
+        listRecords('notifications', session, { select: 'id,read_at', limit: 100 })
+      ]);
+      setDashData({ branches, students, teachers, payments, feeAccounts, corrections, approvals, auditLogs, notifications });
+    } catch (error) {
+      setDashboardError(error?.message || 'Dashboard data could not be loaded. Please try again.');
     }
-    const [
-      branches, students, teachers, payments,
-      feeAccounts, corrections, approvals, auditLogs, notifications
-    ] = await Promise.all([
-      getBranches(session).catch(() => []),
-      listRecords('students', session, { select: 'id,branch_id,status,created_at', limit: 500 }).catch(() => []),
-      listRecords('teachers', session, { select: 'id,branch_id,employment_status', limit: 500 }).catch(() => []),
-      listRecords('payments', session, { select: 'id,branch_id,student_id,amount,paid_at,receipt_number,reversal_of', order: 'paid_at.desc', limit: 500 }).catch(() => []),
-      listRecords('student_fee_accounts', session, { select: 'id,branch_id,student_id,amount_due', limit: 500 }).catch(() => []),
-      listRecords('attendance_correction_requests', session, { select: 'id,branch_id,status,created_at', limit: 200 }).catch(() => []),
-      listRecords('approval_requests', session, { select: 'id,branch_id,request_type,status,created_at', limit: 200 }).catch(() => []),
-      listRecords('audit_logs', session, { select: 'id,branch_id,action,table_name,record_id,created_at', order: 'created_at.desc', limit: 6 }).catch(() => []),
-      listRecords('notifications', session, { select: 'id,read_at', limit: 100 }).catch(() => [])
-    ]);
-    setDashData({ branches, students, teachers, payments, feeAccounts, corrections, approvals, auditLogs, notifications });
   }, [session, passwordSetup, roleKey]);
 
   useEffect(() => {
@@ -413,7 +417,7 @@ function App() {
   }
 
   if (booting) {
-    return null;
+    return <div className="app-loading" role="status" aria-live="polite"><div className="loading-mark">GS<span>+</span>VA</div><div className="loading-track"><i /></div><p>Securing your workspace…</p></div>;
   }
 
   if (showLogin) {
@@ -474,12 +478,12 @@ function App() {
               <div className="eyebrow blue">WELCOME BACK</div>
               <h2>Sign in to your workspace</h2>
               <p className="muted">Enter your account details to continue.</p>
-              <label>Email or username</label>
-              <input ref={emailInputRef} type="email" autoComplete="username" enterKeyHint="next" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
-              <label>Password</label>
-              <input ref={passwordInputRef} type="password" autoComplete="current-password" enterKeyHint="go" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
+              <label htmlFor="login-email">Email address</label>
+              <input id="login-email" ref={emailInputRef} type="email" autoComplete="username" inputMode="email" required enterKeyHint="next" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
+              <label htmlFor="login-password">Password</label>
+              <input id="login-password" ref={passwordInputRef} type="password" required autoComplete="current-password" enterKeyHint="go" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
               <div className="login-row">
-                <label className="remember"><input type="checkbox" defaultChecked /> Remember me</label>
+                <span className="session-note">Secure session · Sign out on shared devices</span>
                 <a href="#forgot" onClick={e => { e.preventDefault(); setForgotMode(true); setAuthError(''); setAuthNotice(''); }}>Forgot password?</a>
               </div>
               <button type="submit" className="primary full" disabled={authBusy || !email.trim() || !password}>
@@ -497,11 +501,12 @@ function App() {
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${menu ? 'open' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <aside id="primary-sidebar" className={`sidebar ${menu ? 'open' : ''}`}>
         <div className="side-brand">
           <div className="brand-mark">GS<span>+</span>VA</div>
           <div><b>Education ERP</b><small>MANAGEMENT SUITE</small></div>
-          <button className="mobile-close" onClick={() => setMenu(false)}><X /></button>
+          <button className="mobile-close" type="button" aria-label="Close navigation" onClick={() => setMenu(false)}><X /></button>
         </div>
         <div className="workspace-label">WORKSPACE</div>
         <div className="branch-select">
@@ -511,12 +516,12 @@ function App() {
           </select>
           <ChevronDown size={14} />
         </div>
-        <nav>
+        <nav aria-label="Main navigation">
           {visibleNav.map(g => (
             <div className="nav-group" key={g.group}>
               <div className="nav-heading">{g.group}</div>
               {g.items.map(([name, Icon]) => (
-                <button key={name} className={`nav-link ${page === name ? 'active' : ''}`} onClick={() => go(name)}>
+                <button key={name} className={`nav-link ${page === name ? 'active' : ''}`} aria-current={page === name ? 'page' : undefined} onClick={() => go(name)}>
                   <Icon size={18} />
                   <span>{name}</span>
                   {name === 'Notifications' && unreadNotifications > 0 && <i className="nav-count">{unreadNotifications}</i>}
@@ -534,15 +539,15 @@ function App() {
         </div>
       </aside>
       {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-      <main className="main-area">
+      <main id="main-content" className="main-area" tabIndex="-1">
         <header className="topbar">
           <div className="top-left">
-            <button className="hamburger" onClick={() => setMenu(true)}><Menu /></button>
+            <button className="hamburger" type="button" aria-label="Open navigation" aria-expanded={menu} aria-controls="primary-sidebar" onClick={() => setMenu(true)}><Menu /></button>
             <div className="breadcrumb">Workspace <ChevronRight size={14} /> <b>{page}</b></div>
           </div>
           <div className="top-actions">
             <div className="top-date"><CalendarDays size={15} /> {todayLabel}</div>
-            <button className="icon-btn notification-btn" onClick={() => go('Notifications')}>
+            <button className="icon-btn notification-btn" type="button" aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`} onClick={() => go('Notifications')}>
               <Bell size={18} />{unreadNotifications > 0 && <i />}
             </button>
             <div className="top-user">
@@ -553,6 +558,7 @@ function App() {
           </div>
         </header>
         <div className="content">
+          {dashboardError && page === 'Dashboard' && <div className="notice" role="alert"><AlertCircle size={16} />{dashboardError}<button type="button" onClick={loadDashboard}><RefreshCw size={14} /> Retry</button></div>}
           {page === 'Dashboard' ? (
             roleKey === 'director' ? (
               <>
@@ -747,4 +753,4 @@ function GenericPage(props) {
   return <ManagementWorkspace {...props} />;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<React.StrictMode><AppErrorBoundary><App /></AppErrorBoundary></React.StrictMode>);
