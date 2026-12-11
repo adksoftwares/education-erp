@@ -1338,6 +1338,9 @@ export function ManagementWorkspace(props) {
   if (page === 'Timetable') {
     return <TimetableWorkspace branch={branch} session={session} profile={profile} />;
   }
+  if (page === 'Course Modules') {
+    return <CourseModulesWorkspace branch={branch} session={session} profile={profile} />;
+  }
   if (page === 'Reports Center') {
     return <ReportsCenter branch={branch} session={session} profile={profile} />;
   }
