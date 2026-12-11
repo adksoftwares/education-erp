@@ -812,7 +812,7 @@ const FORM_DEFS = {
     title: 'Edit account details',
     desc: 'Update the account holder name and sign-in email address.',
     submit: 'Save account details',
-    defaults: record => ({ full_name: record?.profiles?.full_name || '', email: record?.profiles?.email || '', branch_id: record?.branch_id || '' }),
+    defaults: () => ({ full_name: '', email: '' }),
     fields: values => [
       { name: 'full_name', label: 'Full name', required: true },
       { name: 'email', label: 'Email address', type: 'email', required: true }
@@ -1527,6 +1527,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
     setEditingRecord(record);
     const initialValues = record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx);
+    if (record && key === 'Edit Account') { initialValues.full_name = record.profiles?.full_name || ''; initialValues.email = record.profiles?.email || ''; }
     if (record && key === 'Apply Fee Structure') initialValues.fee_structure_id = record.id;
     if (record && key === 'Reverse Payment') initialValues.payment_id = record.id;
     if (record && Object.prototype.hasOwnProperty.call(record, 'is_active')) initialValues.is_active = String(record.is_active);
