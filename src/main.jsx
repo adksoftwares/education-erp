@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   LayoutDashboard, Users, GraduationCap, BookOpen, CalendarDays, ClipboardCheck,
@@ -113,6 +113,8 @@ function App() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [chartRange, setChartRange] = useState('6');
   const [refreshKey, setRefreshKey] = useState(0);
+  const emailInputRef = useRef(null);
+  const passwordInputRef = useRef(null);
   const [dashData, setDashData] = useState({
     branches: [],
     students: [],
@@ -177,12 +179,17 @@ function App() {
     if (page === 'Dashboard') loadDashboard();
   }, [page, loadDashboard, refreshKey]);
 
-  const handleSignIn = async e => {
+  const handleSignIn = useCallback(async (e, overrideEmail, overridePassword) => {
     e?.preventDefault();
+    const loginEmail = (overrideEmail ?? emailInputRef.current?.value ?? email).trim();
+    const loginPassword = overridePassword ?? passwordInputRef.current?.value ?? password;
+    if (authBusy || !loginEmail || !loginPassword) return;
+    if (loginEmail !== email) setEmail(loginEmail);
+    if (loginPassword !== password) setPassword(loginPassword);
     setAuthBusy(true);
     setAuthError('');
     try {
-      const nextSession = await signIn(email, password);
+      const nextSession = await signIn(loginEmail, loginPassword);
       const p = await getWorkspaceProfile(nextSession);
       setSession(nextSession);
       setProfile(p);
@@ -197,7 +204,27 @@ function App() {
     } finally {
       setAuthBusy(false);
     }
-  };
+  }, [authBusy, email, password]);
+
+  useEffect(() => {
+    if (!showLogin || forgotMode || passwordSetup || booting) return;
+    const onKeyDown = e => {
+      if (e.key !== 'Enter' || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+      const tag = e.target?.tagName;
+      if (tag === 'A' || tag === 'BUTTON') return;
+      const currentEmail = (emailInputRef.current?.value ?? email).trim();
+      const currentPassword = passwordInputRef.current?.value ?? password;
+      if (currentEmail && currentPassword) {
+        e.preventDefault();
+        handleSignIn(null, currentEmail, currentPassword);
+      } else if (e.target === emailInputRef.current && currentEmail) {
+        e.preventDefault();
+        passwordInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showLogin, forgotMode, passwordSetup, booting, email, password, handleSignIn]);
 
   const handleInvitationPassword = async e => {
     e?.preventDefault();
@@ -443,19 +470,19 @@ function App() {
               <div className="demo-note"><ShieldCheck size={15} /> Recovery links expire automatically · Supabase Auth</div>
             </form>
           ) : (
-            <form className="login-form" onSubmit={handleSignIn}>
+            <form className="login-form" onSubmit={handleSignIn} noValidate>
               <div className="eyebrow blue">WELCOME BACK</div>
               <h2>Sign in to your workspace</h2>
               <p className="muted">Enter your account details to continue.</p>
               <label>Email or username</label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
+              <input ref={emailInputRef} type="email" autoComplete="username" enterKeyHint="next" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
               <label>Password</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
+              <input ref={passwordInputRef} type="password" autoComplete="current-password" enterKeyHint="go" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
               <div className="login-row">
                 <label className="remember"><input type="checkbox" defaultChecked /> Remember me</label>
                 <a href="#forgot" onClick={e => { e.preventDefault(); setForgotMode(true); setAuthError(''); setAuthNotice(''); }}>Forgot password?</a>
               </div>
-              <button type="submit" className="primary full" disabled={authBusy || !email || !password}>
+              <button type="submit" className="primary full" disabled={authBusy || !email.trim() || !password}>
                 {authBusy ? 'Signing in…' : 'Sign in'} <ChevronRight size={17} />
               </button>
               {authError && <div className="auth-error">{authError}</div>}

@@ -30,7 +30,7 @@ export async function uploadInstitutionDocument(branchId,file,session){
  if(file.size>20*1024*1024)throw new Error('Documents must be 20 MB or smaller.');
  const safeName=String(file.name).replace(/[\\/\\\\]/g,'_');
  const path=branchId+'/'+Date.now()+'-'+safeName;
- const response=await fetch(URL.replace(/\\/$/,'')+'/storage/v1/object/education-documents/'+path.split('/').map(encodeURIComponent).join('/'),{
+ const response=await fetch(URL.replace(/\/$/,'')+'/storage/v1/object/education-documents/'+path.split('/').map(encodeURIComponent).join('/'),{
   method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':file.type||'application/octet-stream','x-upsert':'false'},body:file
  });
  const data=await response.json().catch(()=>null);
@@ -39,7 +39,7 @@ export async function uploadInstitutionDocument(branchId,file,session){
 }
 export async function downloadInstitutionDocument(path,session){
  config();
- const response=await fetch(URL.replace(/\\/$/,'')+'/storage/v1/object/authenticated/education-documents/'+path.split('/').map(encodeURIComponent).join('/'),{
+ const response=await fetch(URL.replace(/\/$/,'')+'/storage/v1/object/authenticated/education-documents/'+path.split('/').map(encodeURIComponent).join('/'),{
   headers:{apikey:KEY,Authorization:'Bearer '+session.access_token}
  });
  if(!response.ok)throw new Error('Unable to download document ('+response.status+').');
