@@ -82,3 +82,10 @@ The repository includes the director-only Edge Function at `supabase/functions/i
 - The scheduler respects teacher availability, existing teacher/class/room bookings and the one-hour slot rule. Database exclusion constraints remain the final protection against overlapping sessions.
 - Teachers see their own teaching timetable; students see published timetable entries only for their enrolled classes.
 - Apply `20261211160000_teacher_availability_auto_timetable.sql` after the existing migrations before using this workflow. The Education ERP Supabase project has not yet been provisioned, so this migration is committed but not applied to a live database.
+
+
+## Teacher course modules
+
+The Course Modules workspace lets teachers publish subject-wise lesson modules with written notes and an optional downloadable attachment (PDF, Office documents, images, text or MP4; 30 MB maximum). Teachers can edit their own modules, while branch managers and the Director can edit modules in their permitted institution scope. Students can view and download published material but cannot create or edit it.
+
+Apply `supabase/migrations/20261212100000_teacher_course_modules.sql` after the earlier core and role-security migrations. It creates the module metadata table, row-level permissions and a private `course-modules` Storage bucket. Downloads require an authenticated account with membership in the module's institution.
