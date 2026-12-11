@@ -9,6 +9,7 @@ create table public.teacher_availability_slots (
   is_available boolean not null default true,
   updated_at timestamptz not null default now(),
   check (slot_start >= time '09:00' and slot_start < time '18:00'),
+  check (extract(minute from slot_start)=0 and extract(second from slot_start)=0),
   check (slot_end = slot_start + interval '1 hour'),
   unique (teacher_id, weekday, slot_start)
 );
@@ -22,6 +23,7 @@ alter table public.timetable_entries
     (recurrence_day_of_week is null and recurrence_start_time is null and recurrence_end_time is null)
     or (recurrence_day_of_week is not null and recurrence_start_time is not null and recurrence_end_time is not null
       and recurrence_start_time >= time '09:00' and recurrence_start_time < time '18:00'
+      and extract(minute from recurrence_start_time)=0 and extract(second from recurrence_start_time)=0
       and recurrence_end_time = recurrence_start_time + interval '1 hour'
       and (effective_until is null or effective_from is null or effective_until >= effective_from))
   );
