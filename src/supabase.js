@@ -72,7 +72,7 @@ export async function downloadCourseModuleFile(path,session){
 export async function deleteCourseModuleFile(path,session){
  config();
  const response=await fetch(URL.replace(/\/$/,'')+'/storage/v1/object/'+COURSE_MODULE_BUCKET,{
-  method:'DELETE',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({prefix:path})
+  method:'DELETE',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[path]})
  });
  if(!response.ok){const data=await response.json().catch(()=>null);throw new Error(data?.message||'Unable to remove course material.');}
 }
