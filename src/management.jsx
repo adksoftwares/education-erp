@@ -813,12 +813,19 @@ const FORM_DEFS = {
     desc: 'Update the account holder name and sign-in email address.',
     submit: 'Save account details',
     defaults: () => ({ full_name: '', email: '' }),
-    fields: values => [
+    fields: (values, ctx) => [
       { name: 'full_name', label: 'Full name', required: true },
-      { name: 'email', label: 'Email address', type: 'email', required: true }
+      { name: 'email', label: 'Email address', type: 'email', required: true },
+      ...(ctx.isDirector ? [{
+        name: 'branch_id',
+        label: 'Institution',
+        type: 'select',
+        options: ctx.branches.map(b => [b.id, b.name]),
+        required: true
+      }] : [])
     ],
     updateData: async (values, ctx, record) => {
-      await manageUser({ action: 'update', user_id: record.user_id, branch_id: record.branch_id, full_name: values.full_name.trim(), email: values.email.trim() }, ctx.session);
+      await manageUser({ action: 'update', user_id: record.user_id, branch_id: values.branch_id || record.branch_id, full_name: values.full_name.trim(), email: values.email.trim() }, ctx.session);
       return 'Account details updated successfully.';
     }
   }
@@ -1527,7 +1534,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
     setEditingRecord(record);
     const initialValues = record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx);
-    if (record && key === 'Edit Account') { initialValues.full_name = record.profiles?.full_name || ''; initialValues.email = record.profiles?.email || ''; }
+    if (record && key === 'Edit Account') { initialValues.full_name = record.profiles?.full_name || ''; initialValues.email = record.profiles?.email || ''; initialValues.branch_id = record.branch_id || ''; }
     if (record && key === 'Apply Fee Structure') initialValues.fee_structure_id = record.id;
     if (record && key === 'Reverse Payment') initialValues.payment_id = record.id;
     if (record && Object.prototype.hasOwnProperty.call(record, 'is_active')) initialValues.is_active = String(record.is_active);
