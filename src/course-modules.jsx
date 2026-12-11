@@ -109,38 +109,40 @@ export function CourseModulesWorkspace({ branch, session, profile }) {
     setError('');
     try {
       let record;
+      const changes = {
+        subject: form.subject.trim(),
+        title: form.title.trim(),
+        description: form.description.trim() || null,
+        content: form.content.trim() || null,
+        updated_at: new Date().toISOString()
+      };
       if (editor.mode === 'create') {
         record = await insertRecord('course_modules', {
           branch_id: branchId,
           teacher_id: myTeacher.id,
-          subject: form.subject.trim(),
-          title: form.title.trim(),
-          description: form.description.trim() || null,
-          content: form.content.trim() || null,
+          ...changes,
           created_by: session.user.id
         }, session);
       } else {
-        const old = editor.item;
-        const changes = {
-          subject: form.subject.trim(),
-          title: form.title.trim(),
-          description: form.description.trim() || null,
-          content: form.content.trim() || null
-        };
-        await updateRecord('course_modules', { id: 'eq.' + old.id }, changes, session);
-        record = { ...old, ...changes };
+        record = { ...editor.item, ...changes };
       }
+      let fileChanges = {};
       if (form.file) {
         const uploaded = await uploadCourseModuleFile(branchId, record.id, form.file, session);
-        await updateRecord('course_modules', { id: 'eq.' + record.id }, {
+        if (editor.mode === 'edit' && editor.item.file_path) {
+          await deleteCourseModuleFile(editor.item.file_path, session).catch(() => {});
+        }
+        fileChanges = {
           file_path: uploaded.path,
           file_name: uploaded.name,
           file_type: uploaded.type,
           file_size: uploaded.size
-        }, session);
-        if (editor.mode === 'edit' && editor.item.file_path && editor.item.file_path !== uploaded.path) {
-          await deleteCourseModuleFile(editor.item.file_path, session).catch(() => {});
-        }
+        };
+      }
+      if (editor.mode === 'edit') {
+        await updateRecord('course_modules', { id: 'eq.' + record.id }, { ...changes, ...fileChanges }, session);
+      } else if (Object.keys(fileChanges).length) {
+        await updateRecord('course_modules', { id: 'eq.' + record.id }, fileChanges, session);
       }
       setEditor(null);
       setNotice(editor.mode === 'create' ? 'Course module created successfully.' : 'Course module updated successfully.');
