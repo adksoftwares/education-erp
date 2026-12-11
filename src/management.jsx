@@ -27,6 +27,13 @@ const MODULES = {
   'Approvals': { title: 'Approval centre', desc: 'Review branch requests and authorization workflows.', table: 'approval_requests' },
   'Notifications': { title: 'Notifications', desc: 'System alerts and branch announcements.', table: 'notifications' },
   'Audit Trail': { title: 'Audit trail', desc: 'Trace important record changes and financial activity.', table: 'audit_logs' },
+  'Managers': {
+    title: 'Institution managers',
+    desc: 'Create and review manager accounts for either institution.',
+    table: 'branch_memberships',
+    select: 'id,user_id,branch_id,role,is_active,created_at,profiles(full_name,email)',
+    order: 'created_at.desc'
+  },
   'Users & Roles': {
     title: 'Users & permissions',
     desc: 'Account profiles and branch-scoped role assignments.',
@@ -56,6 +63,7 @@ const COLUMNS = {
   'Notifications': ['Title', 'Message', 'Recipient', 'Created', 'Read'],
   'Audit Trail': ['Action', 'Table', 'Record', 'Actor', 'Created'],
   'Users & Roles': ['User', 'Email', 'Branch', 'Role', 'Status'],
+  'Managers': ['Manager', 'Email', 'Institution', 'Role', 'Status'],
   'Branches': ['Code', 'Institution', 'Status', 'Created']
 };
 
@@ -75,7 +83,8 @@ const PAGE_ACTIONS = {
   'Teacher Payroll': ['Generate Payroll', 'Class Rates'],
   'Class Delivery': ['Record Class Delivery'],
   'Approvals': ['Approvals'],
-  'Users & Roles': ['Users & Roles']
+  'Users & Roles': ['Users & Roles'],
+  'Managers': ['Create Manager']
 };
 
 function formatDate(value) {
@@ -742,6 +751,31 @@ const FORM_DEFS = {
       return 'Approval request submitted.';
     }
   },
+  'Create Manager': {
+    button: 'Create manager',
+    icon: UserPlus,
+    title: 'Create institution manager',
+    desc: 'Send a secure invitation and assign this manager to one institution. The manager will only manage their assigned institution.',
+    submit: 'Create manager & send invitation',
+    canAccess: ctx => ctx.isDirector,
+    defaults: ctx => ({ full_name: '', email: '', branch_id: ctx.defaultBranchId }),
+    fields: (_values, ctx) => [
+      { name: 'full_name', label: 'Manager full name', placeholder: 'Enter manager name', required: true },
+      { name: 'email', label: 'Email address', type: 'email', placeholder: 'manager@example.com', required: true },
+      { name: 'branch_id', label: 'Institution', type: 'select', options: branchOpts(ctx.branches), required: true }
+    ],
+    submitData: async (values, ctx) => {
+      const branchExists = ctx.branches.some(b => b.id === values.branch_id);
+      if (!branchExists) throw new Error('Choose a valid institution.');
+      const res = await inviteUser({
+        full_name: values.full_name.trim(),
+        email: values.email.trim(),
+        branch_id: values.branch_id,
+        role: 'branch_manager'
+      }, ctx.session);
+      return `Manager invitation sent to ${res?.email || values.email}. The manager will receive access to the selected institution after accepting the invitation and setting a password.`;
+    }
+  },
   'Users & Roles': {
     button: 'Invite user',
     icon: UserPlus,
@@ -791,6 +825,7 @@ function mapRows(page, records, lookups) {
     const branchName = branchNames[r.branch_id] || '—';
     const divisionName = divisionNames[r.division_id] || '—';
     if (page === 'Students') return [r.student_number, r.full_name, branchName, divisionName, formatRole(r.status)];
+    if (page === 'Managers') { const p = lookups.profiles.find(x => x.id === r.user_id); return [p?.full_name || r.user_id, p?.email || '—', branchName, 'Manager', r.is_active ? 'Active' : 'Inactive']; }
     if (page === 'Teachers') return [r.employee_number, profileNames[r.user_id] || r.user_id, branchName, r.qualifications || '—', formatRole(r.employment_status)];
     if (page === 'Courses & Divisions') return [r.course_code || '—', r.name, branchName, divisionName, r.is_active ? 'Active' : 'Inactive'];
     if (page === 'Classes') return [r.name, branchName, divisionName, courseNames[r.course_id] || '—', r.academic_year || '—', r.is_active ? 'Active' : 'Inactive'];
@@ -1441,6 +1476,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       } else if (selected && recordsTable !== 'branches' && recordsTable !== 'notifications') {
         filters.branch_id = 'eq.' + selected.id;
       }
+      if (page === 'Managers') filters.role = 'eq.branch_manager';
       const data = await listRecords(recordsTable, session, {
         select: recordsSelect,
         filters,
@@ -1524,6 +1560,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const getRowActions = raw => {
     if (!raw?.id) return [];
     const actions = [];
+    if (page === 'Managers') return actions;
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
     if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
     if (page === 'Courses & Divisions' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Courses & Divisions' });
