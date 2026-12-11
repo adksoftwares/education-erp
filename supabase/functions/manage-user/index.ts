@@ -56,10 +56,12 @@ Deno.serve(async (req) => {
   const { data: targetMemberships, error: membershipsError } = await admin.from("branch_memberships")
     .select("id,branch_id,role,is_active").eq("user_id", targetId);
   if (membershipsError || !targetMemberships?.length) return json({ error: "Target institution access was not found" }, 404);
-  const targetMembership = targetMemberships.find((m) => m.branch_id === branchId);
-  if (!targetMembership) return json({ error: "Target account is not assigned to this institution" }, 403);
-
   const isDirector = actor.system_role === "director";
+  const targetMembership = isDirector
+    ? targetMemberships.find((m) => m.is_active) ?? targetMemberships[0]
+    : targetMemberships.find((m) => m.branch_id === branchId);
+  if (!targetMembership) return json({ error: "Target account is not assigned to an institution" }, 403);
+
   if (!isDirector) {
     const { data: managerMembership } = await admin.from("branch_memberships")
       .select("id").eq("user_id", authData.user.id).eq("branch_id", branchId)
@@ -85,6 +87,15 @@ Deno.serve(async (req) => {
     if (!fullName || !email || !email.includes("@")) {
       return json({ error: "A valid email address and full name are required" }, 400);
     }
+    const requestedBranchId = branchId;
+    if (isDirector) {
+      const { data: destination, error: destinationError } = await admin.from("branches")
+        .select("id").eq("id", requestedBranchId).eq("is_active", true).maybeSingle();
+      if (destinationError || !destination) return json({ error: "Select a valid active institution" }, 400);
+    } else if (requestedBranchId !== targetMembership.branch_id) {
+      return json({ error: "Branch Managers cannot move accounts between institutions" }, 403);
+    }
+
     const { error: authUpdateError } = await admin.auth.admin.updateUserById(targetId, {
       email,
       email_confirm: true,
@@ -94,7 +105,18 @@ Deno.serve(async (req) => {
     const { error: profileUpdateError } = await admin.from("profiles")
       .update({ full_name: fullName, email }).eq("id", targetId);
     if (profileUpdateError) return json({ error: "Auth account updated, but profile update failed: " + profileUpdateError.message }, 500);
-    return json({ updated: true, user_id: targetId, full_name: fullName, email });
+    if (requestedBranchId !== targetMembership.branch_id) {
+      const { error: membershipMoveError } = await admin.from("branch_memberships")
+        .update({ branch_id: requestedBranchId }).eq("id", targetMembership.id);
+      if (membershipMoveError) return json({ error: "Account details updated, but institution change failed: " + membershipMoveError.message }, 500);
+      const targetTable = targetMembership.role === "teacher" ? "teachers" : targetMembership.role === "student" ? "students" : null;
+      if (targetTable) {
+        const { error: linkedRecordError } = await admin.from(targetTable)
+          .update({ branch_id: requestedBranchId }).eq("user_id", targetId);
+        if (linkedRecordError) return json({ error: "Institution membership moved, but linked " + targetTable + " record update failed: " + linkedRecordError.message }, 500);
+      }
+    }
+    return json({ updated: true, user_id: targetId, full_name: fullName, email, branch_id: requestedBranchId });
   }
 
   const { error: deleteError } = await admin.auth.admin.deleteUser(targetId);
