@@ -33,6 +33,7 @@ export function CourseModulesWorkspace({ branch, session, profile }) {
   const [branchId, setBranchId] = useState('');
   const [modules, setModules] = useState([]);
   const [teachers, setTeachers] = useState([]);
+  const [branchNames, setBranchNames] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState('');
@@ -49,18 +50,21 @@ export function CourseModulesWorkspace({ branch, session, profile }) {
     try {
       const branches = await getBranches(session);
       const membershipBranch = memberships.find(m => m.role === 'student' || m.role === 'teacher' || m.role === 'branch_manager')?.branch_id;
-      const selected = isDirector
-        ? (branches.find(b => b.name === branch || b.code === branch)?.id || branches[0]?.id)
-        : (membershipBranch || branches.find(b => b.name === branch || b.code === branch)?.id);
+      const allBranches = isDirector && (!branch || branch === 'All branches');
+      const selectedBranches = allBranches ? branches : [isDirector
+        ? (branches.find(b => b.name === branch || b.code === branch) || branches[0])
+        : (branches.find(b => b.id === membershipBranch) || branches.find(b => b.name === branch || b.code === branch))].filter(Boolean);
+      const selected = selectedBranches[0]?.id;
       setBranchId(selected || '');
+      setBranchNames(Object.fromEntries(branches.map(b => [b.id, b.name])));
       if (!selected) {
         setModules([]);
         setTeachers([]);
         return;
       }
       const [items, teacherRows] = await Promise.all([
-        listRecords('course_modules', session, { select: '*', filters: { branch_id: 'eq.' + selected }, order: 'updated_at.desc', limit: 500 }),
-        listRecords('teachers', session, { select: 'id,user_id,employee_number', filters: { branch_id: 'eq.' + selected }, order: 'employee_number.asc', limit: 300 }).catch(() => [])
+        listRecords('course_modules', session, { select: '*', filters: { branch_id: allBranches ? 'in.(' + selectedBranches.map(b => b.id).join(',') + ')' : 'eq.' + selected }, order: 'updated_at.desc', limit: 500 }),
+        listRecords('teachers', session, { select: 'id,user_id,employee_number', filters: { branch_id: allBranches ? 'in.(' + selectedBranches.map(b => b.id).join(',') + ')' : 'eq.' + selected }, order: 'employee_number.asc', limit: 300 }).catch(() => [])
       ]);
       setModules(items || []);
       setTeachers(teacherRows || []);
@@ -214,7 +218,7 @@ export function CourseModulesWorkspace({ branch, session, profile }) {
             const own = item.created_by === session?.user?.id || (myTeacher && item.teacher_id === myTeacher.id);
             const canEdit = isManager || (isTeacher && own);
             return <article className="module-card" key={item.id}>
-              <div className="module-card-top"><span className="module-subject">{item.subject}</span><span className="module-updated">{new Date(item.updated_at || item.created_at).toLocaleDateString()}</span></div>
+              <div className="module-card-top"><span className="module-subject">{item.subject}</span><span className="module-updated">{isDirector ? branchNames[item.branch_id] + ' · ' : ''}{new Date(item.updated_at || item.created_at).toLocaleDateString()}</span></div>
               <h2>{item.title}</h2>
               {item.description && <p className="module-description">{item.description}</p>}
               {item.content && <div className="module-content">{item.content}</div>}
