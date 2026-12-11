@@ -12,6 +12,30 @@ create table public.teacher_availability_slots (
   check (slot_end = slot_start + interval '1 hour'),
   unique (teacher_id, weekday, slot_start)
 );
+alter table public.timetable_entries
+  add column recurrence_day_of_week smallint check (recurrence_day_of_week between 0 and 6),
+  add column recurrence_start_time time,
+  add column recurrence_end_time time,
+  add column effective_from date,
+  add column effective_until date,
+  add constraint timetable_recurrence_fields_complete check (
+    (recurrence_day_of_week is null and recurrence_start_time is null and recurrence_end_time is null)
+    or (recurrence_day_of_week is not null and recurrence_start_time is not null and recurrence_end_time is not null
+      and recurrence_start_time >= time '09:00' and recurrence_start_time < time '18:00'
+      and recurrence_end_time = recurrence_start_time + interval '1 hour'
+      and (effective_until is null or effective_from is null or effective_until >= effective_from))
+  );
+
+create unique index timetable_recurring_teacher_slot_unique
+  on public.timetable_entries(branch_id,teacher_id,recurrence_day_of_week,recurrence_start_time)
+  where recurrence_day_of_week is not null and status<>'cancelled';
+create unique index timetable_recurring_class_slot_unique
+  on public.timetable_entries(branch_id,class_id,recurrence_day_of_week,recurrence_start_time)
+  where recurrence_day_of_week is not null and status<>'cancelled';
+create unique index timetable_recurring_room_slot_unique
+  on public.timetable_entries(branch_id,(lower(btrim(classroom))),recurrence_day_of_week,recurrence_start_time)
+  where recurrence_day_of_week is not null and status<>'cancelled' and classroom is not null and btrim(classroom)<>'';
+
 create index teacher_availability_branch_day_idx
   on public.teacher_availability_slots(branch_id,weekday,slot_start)
   where is_available;
@@ -121,8 +145,8 @@ begin
        or not exists(select 1 from public.classes c where c.id=v_class and c.branch_id=p_branch_id and c.is_active) then
       raise exception 'Select an active teacher and class from this institution only.';
     end if;
-    insert into public.timetable_entries(branch_id,class_id,teacher_id,subject,classroom,starts_at,ends_at,status,created_by)
-    values(p_branch_id,v_class,v_teacher,v_subject,v_room,v_start,v_end,'published',auth.uid())
+    insert into public.timetable_entries(branch_id,class_id,teacher_id,subject,classroom,starts_at,ends_at,status,created_by,recurrence_day_of_week,recurrence_start_time,recurrence_end_time,effective_from,effective_until)
+    values(p_branch_id,v_class,v_teacher,v_subject,v_room,v_start,v_end,'published',auth.uid(),v_day,v_slot,v_slot+interval '1 hour',(v_start at time zone 'Asia/Colombo')::date,null)
     returning * into v_inserted;
     return next v_inserted;
   end loop;
