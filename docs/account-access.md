@@ -19,8 +19,8 @@ The application loads the authenticated profile and active branch memberships af
 Navigation is filtered by the signed-in role. Branch selection is restricted to the account's assigned institution except for the Director.
 
 ## Account creation security
-- Only an active Director can call the invitation Edge Function.
-- The Edge Function verifies the caller's Supabase access token and active Director profile.
+- Active Directors can create Manager, Accountant, Teacher, Student and Parent accounts; active Branch Managers can create Teacher, Student and Parent accounts only in their assigned institution.
+- The invitation Edge Function verifies the caller's Supabase access token and enforces the role and institution scope server-side.
 - Account creation uses the server-side Supabase service-role key; it is never exposed to the browser.
 - The invitation is assigned to one institution and one branch role.
 - Accountant role assignment is restricted to Good Shepherd International School.
@@ -28,11 +28,11 @@ Navigation is filtered by the signed-in role. Branch selection is restricted to 
 - Teachers see only explicitly assigned classes. Class delivery must be approved before it is counted in payroll.
 - Payroll statements are generated from approved lessons and effective rates; manual amount entry is disabled. Managers can approve drafts, while only the Director can authorize and mark them paid.
 - Branch memberships and database row-level security remain the authorization source; hiding navigation is not treated as security.
-- Directors can deactivate or reactivate institution memberships. Branch Managers can manage Teacher, Student and Parent access only within their own institution. Users cannot deactivate their own access, change their assigned role through this control, or remove the last active Branch Manager. Accounts without any active institution membership are denied workspace access.
+- Account creators can edit account names and email addresses, send password-reset emails, and permanently delete accounts they are authorized to manage. Directors can manage accounts across both institutions; Branch Managers can manage only Teacher, Student and Parent accounts belonging exclusively to their own institution. Users cannot manage their own account or another Director account. Account deletion is permanent and removes the Auth user; confirm carefully before using it.
 
 ## Required deployment configuration
 - Apply every SQL migration in `supabase/migrations` in filename order.
-- Deploy `supabase/functions/invite-user`.
+- Deploy `supabase/functions/invite-user` and `supabase/functions/manage-user`.
 - Configure the Edge Function secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the approved `APP_ORIGIN`.
 - Configure Supabase Auth Site URL and Redirect URLs for the deployed frontend, and configure the invitation email provider/template.
 - Set frontend `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.

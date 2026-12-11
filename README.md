@@ -61,7 +61,7 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the hosting envir
 
 ## Secure user invitations
 
-The repository includes the director-only Edge Function at `supabase/functions/invite-user/index.ts`. Deploy it to the dedicated Education ERP Supabase project and configure the function secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `APP_ORIGIN`. The service-role key must remain a server-side function secret and must never be added to Vite/browser environment variables. The function validates the caller's Supabase access token, requires an active Director profile, sends an Auth invitation, and creates the profile and branch membership. The function source is committed but has not been deployed because no Education ERP Supabase project is connected.
+The repository includes secure Edge Functions at `supabase/functions/invite-user/index.ts` and `supabase/functions/manage-user/index.ts`. Deploy both to the dedicated Education ERP Supabase project and configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the approved `APP_ORIGIN` as server-side function secrets. The service-role key must never be added to Vite/browser environment variables. The functions validate the caller's access token and enforce Director / Branch Manager institution scopes for invitations, account detail edits, password-reset emails and permanent account deletion. The function sources are committed but have not been deployed because no Education ERP Supabase project is connected.
 
 
 ## Frontend and production baseline
