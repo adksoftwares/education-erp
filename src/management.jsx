@@ -1534,7 +1534,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
     setEditingRecord(record);
     const initialValues = record ? { ...FORM_DEFS[key].defaults(ctx), ...record } : FORM_DEFS[key].defaults(ctx);
-    if (record && key === 'Edit Account') { initialValues.full_name = record.profiles?.full_name || ''; initialValues.email = record.profiles?.email || ''; initialValues.branch_id = record.branch_id || ''; }
+    if (record && key === 'Edit Account') { const accountProfile = record.profiles || ctx.profiles.find(p => p.id === record.user_id); initialValues.full_name = accountProfile?.full_name || record.full_name || ''; initialValues.email = accountProfile?.email || ''; initialValues.branch_id = record.branch_id || ''; }
     if (record && key === 'Apply Fee Structure') initialValues.fee_structure_id = record.id;
     if (record && key === 'Reverse Payment') initialValues.payment_id = record.id;
     if (record && Object.prototype.hasOwnProperty.call(record, 'is_active')) initialValues.is_active = String(record.is_active);
@@ -1589,7 +1589,9 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       return actions;
     }
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
+    if (page === 'Students' && ctx.isDirector && raw.user_id) actions.push({ label: 'Edit account', tone: '', form: 'Edit Account' });
     if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
+    if (page === 'Teachers' && ctx.isDirector && raw.user_id) actions.push({ label: 'Edit account', tone: '', form: 'Edit Account' });
     if (page === 'Courses & Divisions' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Courses & Divisions' });
     if (page === 'Enrolments' && ctx.canManageStudents) {
       const ending = !raw.ended_at;
