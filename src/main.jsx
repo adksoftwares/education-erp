@@ -26,7 +26,7 @@ const NAV = [
 
 const ROLE_PAGES = {
   director: ['Dashboard', 'Branches', 'Users & Roles', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Enrolments', 'Teacher Assignments', 'Timetable', 'Course Modules', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Audit Trail', 'Settings', 'Approvals'],
-  branch_manager: ['Dashboard', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Enrolments', 'Teacher Assignments', 'Timetable', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Approvals', 'Users & Roles'],
+  branch_manager: ['Dashboard', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Enrolments', 'Teacher Assignments', 'Timetable', 'Course Modules', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Approvals', 'Users & Roles'],
   accountant: ['Dashboard', 'Fees & Payments', 'Fee Structures', 'Financial Reports', 'Reports Center', 'Notifications'],
   teacher: ['Dashboard', 'Timetable', 'Course Modules', 'Attendance', 'Class Delivery', 'Examinations', 'Teacher Payroll', 'Reports Center', 'Notifications'],
   student: ['Dashboard', 'Timetable', 'Course Modules', 'Attendance', 'Examinations', 'Fees & Payments', 'Reports Center', 'Notifications'],
