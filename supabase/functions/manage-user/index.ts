@@ -56,10 +56,12 @@ Deno.serve(async (req) => {
   const { data: targetMemberships, error: membershipsError } = await admin.from("branch_memberships")
     .select("id,branch_id,role,is_active").eq("user_id", targetId);
   if (membershipsError || !targetMemberships?.length) return json({ error: "Target institution access was not found" }, 404);
-  const targetMembership = targetMemberships.find((m) => m.branch_id === branchId);
-  if (!targetMembership) return json({ error: "Target account is not assigned to this institution" }, 403);
-
   const isDirector = actor.system_role === "director";
+  const targetMembership = isDirector
+    ? targetMemberships.find((m) => m.is_active) ?? targetMemberships[0]
+    : targetMemberships.find((m) => m.branch_id === branchId);
+  if (!targetMembership) return json({ error: "Target account is not assigned to an institution" }, 403);
+
   if (!isDirector) {
     const { data: managerMembership } = await admin.from("branch_memberships")
       .select("id").eq("user_id", authData.user.id).eq("branch_id", branchId)
