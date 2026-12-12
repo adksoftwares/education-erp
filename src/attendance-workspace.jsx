@@ -21,7 +21,7 @@ export function AttendanceWorkspace({ branch, session, profile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const selectedBranch = branches.find(item => item.name === branch);
+  const selectedBranch = branches.find(item => item.name === branch) || branches.find(item => item.id === teacher?.branch_id);
   const availableClasses = useMemo(() => classes.filter(item =>
     item.branch_id === selectedBranch?.id &&
     String(item.academic_year || 'Unassigned') === batch &&
@@ -180,7 +180,7 @@ export function AttendanceWorkspace({ branch, session, profile }) {
       {notice && <div className="notice success"><CheckCircle2 size={16} />{notice}</div>}
       {!loading && !teacher && <div className="notice"><AlertCircle size={16} />Your teacher profile is not linked to this login. Please contact the institution manager.</div>}
       <section className="panel" style={{ padding: 24, marginBottom: 20 }}>
-        <div className="attendance-select-grid">
+        <div className="attendance-select-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 16 }}>
           <label>Batch
             <select value={batch} onChange={e => { setBatch(e.target.value); setClassId(''); setSubject(''); }}>
               <option value="">Select batch</option>
