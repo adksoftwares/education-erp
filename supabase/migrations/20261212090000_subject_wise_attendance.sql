@@ -23,8 +23,8 @@ for insert to authenticated with check (
         and a.is_active
     )
   )
-  and exists (select 1 from public.students s where s.id = student_id and s.branch_id = branch_id)
-  and exists (select 1 from public.classes c where c.id = class_id and c.branch_id = branch_id)
+  and exists (select 1 from public.students s where s.id = student_id and s.branch_id = attendance_records.branch_id)
+  and exists (select 1 from public.classes c where c.id = class_id and c.branch_id = attendance_records.branch_id)
   and exists (
     select 1 from public.class_enrolments ce
     where ce.class_id = attendance_records.class_id
