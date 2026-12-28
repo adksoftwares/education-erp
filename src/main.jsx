@@ -6,7 +6,7 @@ import {
   Wallet, BadgeDollarSign, FileText, Bell, Settings, Menu, X, ChevronDown,
   ChevronRight, ArrowUpRight, ArrowDownRight, Download, Plus, MoreHorizontal,
   ShieldCheck, Building2, CheckCircle2, AlertCircle, UserRound,
-  FileSpreadsheet
+  FileSpreadsheet, LogOut, RefreshCw
 } from 'lucide-react';
 import './style.css';
 import { ManagementWorkspace } from './management.jsx';
@@ -16,12 +16,15 @@ import {
   setAccountPassword, requestPasswordReset, getBranches, listRecords, hasSavedSession, getCachedWorkspace
 } from './supabase.js';
 
+const PAGE_STORAGE_KEY = 'education-erp-active-page';
+const BRANCH_STORAGE_KEY = 'education-erp-active-branch';
+
 const DEFAULT_BRANCHES = ['All branches', 'Good Shepherd International School', 'Victorian Academy'];
 const NAV = [
   { group: 'OVERVIEW', items: [['Dashboard', LayoutDashboard], ['Branches', Building2], ['Users & Roles', ShieldCheck], ['Managers', UserRound]] },
   { group: 'ACADEMICS', items: [['Students', GraduationCap], ['Teachers', Users], ['Courses & Divisions', BookOpen], ['Classes', BookOpen], ['Enrolments', GraduationCap], ['Teacher Assignments', Users], ['Timetable', CalendarDays], ['Course Modules', BookOpen], ['Attendance', ClipboardCheck], ['Attendance Corrections', ClipboardCheck], ['Class Delivery', ClipboardCheck], ['Examinations', FileText]] },
   { group: 'FINANCE', items: [['Fees & Payments', Wallet], ['Fee Structures', FileText], ['Teacher Payroll', BadgeDollarSign], ['Financial Reports', FileSpreadsheet], ['Reports Center', FileText]] },
-  { group: 'SYSTEM', items: [['Documents', FileText], ['Notifications', Bell], ['Audit Trail', ShieldCheck], ['Settings', Settings]] }
+  { group: 'SYSTEM', items: [['Documents', FileText], ['Approvals', CheckCircle2], ['Notifications', Bell], ['Audit Trail', ShieldCheck], ['Settings', Settings]] }
 ];
 
 const ROLE_PAGES = {
@@ -94,8 +97,23 @@ function buildMonthlySeries(payments, branches, monthsCount) {
 
 function App() {
   const initial = useMemo(() => getCachedWorkspace(), []);
-  const [page, setPage] = useState('Dashboard');
-  const [branch, setBranch] = useState(() => initial?.profile?.memberships?.[0]?.branches?.name || DEFAULT_BRANCHES[0]);
+  const [page, setPage] = useState(() => {
+    try {
+      return (initial || hasSavedSession()) ? (localStorage.getItem(PAGE_STORAGE_KEY) || 'Dashboard') : 'Dashboard';
+    } catch {
+      return 'Dashboard';
+    }
+  });
+  const [branch, setBranch] = useState(() => {
+    if (initial?.profile?.memberships?.[0]?.branches?.name && initial?.profile?.system_role !== 'director') {
+      return initial.profile.memberships[0].branches.name;
+    }
+    try {
+      return (initial || hasSavedSession()) ? (localStorage.getItem(BRANCH_STORAGE_KEY) || DEFAULT_BRANCHES[0]) : DEFAULT_BRANCHES[0];
+    } catch {
+      return DEFAULT_BRANCHES[0];
+    }
+  });
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState('');
   const [showLogin, setShowLogin] = useState(() => !initial);
@@ -109,13 +127,15 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [profile, setProfile] = useState(() => initial?.profile || null);
   const [session, setSession] = useState(() => initial?.session || null);
-  const [passwordSetup, setPasswordSetup] = useState(false);
+  const [passwordSetup, setPasswordSetup] = useState(() => Boolean(initial?.session?.needs_password_setup));
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [chartRange, setChartRange] = useState('6');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const emailInputRef = useRef(null);
   const passwordInputRef = useRef(null);
+  const userMenuRef = useRef(null);
   const [dashboardError, setDashboardError] = useState('');
   const [dashData, setDashData] = useState({
     branches: [],
@@ -132,23 +152,55 @@ function App() {
   useEffect(() => {
     restoreSession()
       .then(async restored => {
-        if (!restored) return;
+        if (!restored) {
+          try { localStorage.removeItem(PAGE_STORAGE_KEY); localStorage.removeItem(BRANCH_STORAGE_KEY); } catch { /* ignore */ }
+          setSession(null);
+          setProfile(null);
+          setShowLogin(true);
+          return;
+        }
         const p = await getWorkspaceProfile(restored);
-        setSession(restored);
+        setSession(prev => (
+          prev?.access_token === restored.access_token
+          && prev?.user?.id === restored.user?.id
+          && Boolean(prev?.needs_password_setup) === Boolean(restored.needs_password_setup)
+            ? prev
+            : restored
+        ));
         setPasswordSetup(Boolean(restored.needs_password_setup));
-        setProfile(p);
+        setProfile(prev => (prev && JSON.stringify(prev) === JSON.stringify(p) ? prev : p));
         setRole(p?.roleLabel || 'User');
-        if (p?.memberships?.[0]?.branches?.name) setBranch(p.memberships[0].branches.name);
+        if (p?.system_role !== 'director' && p?.memberships?.[0]?.branches?.name) setBranch(p.memberships[0].branches.name);
         setShowLogin(false);
       })
       .catch(async e => {
         await signOut().catch(() => {});
+        try { localStorage.removeItem(PAGE_STORAGE_KEY); localStorage.removeItem(BRANCH_STORAGE_KEY); } catch { /* ignore */ }
         setSession(null);
         setProfile(null);
         setShowLogin(true);
         setAuthError(e.message || 'Session expired. Please sign in again.');
       })
       .finally(() => setBooting(false));
+  }, []);
+
+  useEffect(() => {
+    const onUpdated = e => {
+      if (e?.detail?.access_token) setSession(e.detail);
+    };
+    const onExpired = () => {
+      try { localStorage.removeItem(PAGE_STORAGE_KEY); localStorage.removeItem(BRANCH_STORAGE_KEY); } catch { /* ignore */ }
+      setSession(null);
+      setProfile(null);
+      setShowLogin(true);
+      setAuthError('Session expired. Please sign in again.');
+    };
+    window.addEventListener('erp-session-updated', onUpdated);
+    window.addEventListener('erp-session-expired', onExpired);
+    return () => {
+      window.removeEventListener('erp-session-updated', onUpdated);
+      window.removeEventListener('erp-session-expired', onExpired);
+    };
   }, []);
 
   const roleKey = profile?.system_role === 'director' ? 'director' : (profile?.memberships?.[0]?.role || 'student');
@@ -179,9 +231,24 @@ function App() {
     }
   }, [session, passwordSetup, roleKey]);
 
+  const refreshNotifications = useCallback(async () => {
+    if (!session || passwordSetup) return;
+    try {
+      const notifications = await listRecords('notifications', session, { select: 'id,read_at', limit: 100 });
+      setDashData(prev => ({ ...prev, notifications }));
+    } catch { /* ignore notification poll failures */ }
+  }, [session, passwordSetup]);
+
   useEffect(() => {
     if (page === 'Dashboard') loadDashboard();
-  }, [page, loadDashboard, refreshKey]);
+    else refreshNotifications();
+  }, [page, loadDashboard, refreshNotifications, refreshKey]);
+
+  useEffect(() => {
+    const onRefresh = () => { refreshNotifications(); };
+    window.addEventListener('erp-notifications-refresh', onRefresh);
+    return () => window.removeEventListener('erp-notifications-refresh', onRefresh);
+  }, [refreshNotifications]);
 
   const handleSignIn = useCallback(async (e, overrideEmail, overridePassword) => {
     e?.preventDefault();
@@ -196,11 +263,13 @@ function App() {
       const nextSession = await signIn(loginEmail, loginPassword);
       const p = await getWorkspaceProfile(nextSession);
       setSession(nextSession);
+      setPasswordSetup(Boolean(nextSession.needs_password_setup));
       setProfile(p);
       setRole(p?.roleLabel || 'User');
-      if (p?.memberships?.[0]?.branches?.name) setBranch(p.memberships[0].branches.name);
+      if (p?.system_role !== 'director' && p?.memberships?.[0]?.branches?.name) setBranch(p.memberships[0].branches.name);
       else setBranch(DEFAULT_BRANCHES[0]);
       setPage('Dashboard');
+      try { localStorage.setItem(PAGE_STORAGE_KEY, 'Dashboard'); localStorage.removeItem(BRANCH_STORAGE_KEY); } catch { /* ignore */ }
       setQuery('');
       setShowLogin(false);
     } catch (err) {
@@ -232,8 +301,8 @@ function App() {
 
   const handleInvitationPassword = async e => {
     e?.preventDefault();
-    if (newPassword.length < 8) {
-      setAuthError('Use at least 8 characters for your password.');
+    if (newPassword.length < 10) {
+      setAuthError('Use at least 10 characters for your password.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -243,7 +312,8 @@ function App() {
     setAuthBusy(true);
     setAuthError('');
     try {
-      await setAccountPassword(newPassword, session);
+      const updatedSession = await setAccountPassword(newPassword, session);
+      setSession(updatedSession);
       setPasswordSetup(false);
       setNewPassword('');
       setConfirmPassword('');
@@ -255,7 +325,9 @@ function App() {
   };
 
   const handleSignOut = async () => {
+    setUserMenuOpen(false);
     await signOut();
+    try { localStorage.removeItem(PAGE_STORAGE_KEY); localStorage.removeItem(BRANCH_STORAGE_KEY); } catch { /* ignore */ }
     setSession(null);
     setProfile(null);
     setPassword('');
@@ -276,6 +348,16 @@ function App() {
       setPage('Dashboard');
     }
   }, [showLogin, page, allowedPages]);
+
+  useEffect(() => {
+    if (showLogin) return;
+    try { localStorage.setItem(PAGE_STORAGE_KEY, page); } catch { /* ignore */ }
+  }, [showLogin, page]);
+
+  useEffect(() => {
+    if (showLogin || roleKey !== 'director') return;
+    try { localStorage.setItem(BRANCH_STORAGE_KEY, branch); } catch { /* ignore */ }
+  }, [showLogin, roleKey, branch]);
   const visibleNav = NAV.map(g => ({ ...g, items: g.items.filter(([name]) => allowedPages.includes(name)) })).filter(g => g.items.length);
 
   const branchOptions = useMemo(() => {
@@ -376,7 +458,23 @@ function App() {
     () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }),
     []
   );
-  const go = p => { setPage(p); setMenu(false); };
+  const go = p => { setPage(p); setMenu(false); setUserMenuOpen(false); };
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onPointer = e => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
+    };
+    const onKey = e => {
+      if (e.key === 'Escape') setUserMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [userMenuOpen]);
 
   if (passwordSetup) {
     return (
@@ -399,13 +497,16 @@ function App() {
           <form className="login-form" onSubmit={handleInvitationPassword}>
             <div className="eyebrow blue">WELCOME</div>
             <h2>Create your password</h2>
-            <p className="muted">Your invitation has been accepted. Choose a secure password to activate your account.</p>
+            <p className="muted">Choose a personal password (at least 10 characters) before entering your workspace.</p>
             <label>New password</label>
-            <input type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 8 characters" />
+            <input type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 10 characters" />
             <label>Confirm password</label>
             <input type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Enter your password again" />
-            <button type="submit" className="primary full" disabled={authBusy || newPassword.length < 8 || !confirmPassword}>
-              {authBusy ? 'Saving password…' : 'Activate account'} <ChevronRight size={17} />
+            <button type="submit" className="primary full" disabled={authBusy || newPassword.length < 10 || !confirmPassword}>
+              {authBusy ? 'Saving password…' : 'Save personal password'} <ChevronRight size={17} />
+            </button>
+            <button type="button" className="secondary full" style={{ marginTop: 8 }} onClick={handleSignOut} disabled={authBusy}>
+              Sign out
             </button>
             {authError && <div className="auth-error">{authError}</div>}
             <div className="demo-note"><ShieldCheck size={15} /> Your account is protected by secure authentication.</div>
@@ -550,10 +651,34 @@ function App() {
             <button className="icon-btn notification-btn" type="button" aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`} onClick={() => go('Notifications')}>
               <Bell size={18} />{unreadNotifications > 0 && <i />}
             </button>
-            <div className="top-user">
-              <div className="avatar">{initials}</div>
-              <div><b>{displayName}</b><small>{role}</small></div>
-              <ChevronDown size={14} />
+            <div className="top-user-wrap" ref={userMenuRef}>
+              <button
+                type="button"
+                className="top-user"
+                aria-expanded={userMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setUserMenuOpen(o => !o)}
+              >
+                <div className="avatar">{initials}</div>
+                <div><b>{displayName}</b><small>{role}</small></div>
+                <ChevronDown size={14} />
+              </button>
+              {userMenuOpen && (
+                <div className="user-menu" role="menu">
+                  <div className="user-menu-head">
+                    <b>{displayName}</b>
+                    <small>{profile?.email || email || role}</small>
+                  </div>
+                  {allowedPages.includes('Settings') && (
+                    <button type="button" className="user-menu-item" role="menuitem" onClick={() => go('Settings')}>
+                      <Settings size={15} /> Workspace settings
+                    </button>
+                  )}
+                  <button type="button" className="user-menu-signout" role="menuitem" onClick={handleSignOut}>
+                    <LogOut size={15} /> Sign out
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </header>

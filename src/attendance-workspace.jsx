@@ -64,6 +64,7 @@ export function AttendanceWorkspace({ branch, session, profile }) {
         }),
         listRecords('class_enrolments', session, {
           select: 'class_id,student_id,enrolled_at,ended_at,students(id,student_number,full_name,status)',
+          order: 'enrolled_at.desc',
           limit: 2000
         })
       ]);
@@ -104,6 +105,7 @@ export function AttendanceWorkspace({ branch, session, profile }) {
         const rows = await listRecords('attendance_records', session, {
           select: 'id,student_id,status,subject',
           filters: { class_id: 'eq.' + classId, attendance_date: 'eq.' + date, subject: 'eq.' + subject },
+          order: 'submitted_at.desc',
           limit: 1000
         });
         if (active) {
@@ -146,6 +148,7 @@ export function AttendanceWorkspace({ branch, session, profile }) {
       const rows = await listRecords('attendance_records', session, {
         select: 'id,student_id,status,subject',
         filters: { class_id: 'eq.' + classId, attendance_date: 'eq.' + date, subject: 'eq.' + subject },
+        order: 'submitted_at.desc',
         limit: 1000
       });
       setExisting(rows);
@@ -179,8 +182,8 @@ export function AttendanceWorkspace({ branch, session, profile }) {
       {error && <div className="notice"><AlertCircle size={16} />{error}</div>}
       {notice && <div className="notice success"><CheckCircle2 size={16} />{notice}</div>}
       {!loading && !teacher && <div className="notice"><AlertCircle size={16} />Your teacher profile is not linked to this login. Please contact the institution manager.</div>}
-      <section className="panel" style={{ padding: 24, marginBottom: 20 }}>
-        <div className="attendance-select-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 16 }}>
+      <section className="panel attendance-filter-panel">
+        <div className="attendance-select-grid">
           <label>Batch
             <select value={batch} onChange={e => { setBatch(e.target.value); setClassId(''); setSubject(''); }}>
               <option value="">Select batch</option>

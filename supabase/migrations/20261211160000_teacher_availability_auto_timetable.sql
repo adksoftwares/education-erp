@@ -52,7 +52,7 @@ using (
     select 1 from public.teachers t
     join public.branch_memberships m on m.user_id=t.user_id and m.branch_id=t.branch_id
     join public.profiles p on p.id=t.user_id
-    where t.id=teacher_id and t.branch_id=branch_id
+    where t.id=teacher_availability_slots.teacher_id and t.branch_id=teacher_availability_slots.branch_id
       and t.user_id=(select auth.uid()) and t.employment_status='active'
       and m.role='teacher' and m.is_active and p.is_active
   )
@@ -62,7 +62,7 @@ with check (
     select 1 from public.teachers t
     join public.branch_memberships m on m.user_id=t.user_id and m.branch_id=t.branch_id
     join public.profiles p on p.id=t.user_id
-    where t.id=teacher_id and t.branch_id=branch_id
+    where t.id=teacher_availability_slots.teacher_id and t.branch_id=teacher_availability_slots.branch_id
       and t.user_id=(select auth.uid()) and t.employment_status='active'
       and m.role='teacher' and m.is_active and p.is_active
   )

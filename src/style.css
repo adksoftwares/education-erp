@@ -92,3 +92,22 @@ input,select,textarea{min-height:40px}
 @media(prefers-reduced-motion:reduce){
 *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+.top-user-wrap{position:relative}
+button.top-user{background:none;border:0;border-left:1px solid #edf0f5;padding:4px 4px 4px 18px;text-align:left;color:inherit;border-radius:0}
+button.top-user:hover b{color:#234b80}
+.user-menu{position:absolute;right:0;top:calc(100% + 10px);min-width:225px;background:#fff;border:1px solid #e2e8f2;border-radius:10px;box-shadow:0 12px 30px rgba(16,29,53,.14);padding:7px;z-index:40;display:flex;flex-direction:column;gap:4px}
+.user-menu-head{padding:8px 10px 9px;border-bottom:1px solid #eef2f7;margin-bottom:2px;display:flex;flex-direction:column;gap:2px}
+.user-menu-head b{font-size:11px;color:#172640}
+.user-menu-head small{font-size:10px;color:#7c8ca3;word-break:break-all}
+.user-menu-item,.user-menu-signout{width:100%;border:0;background:transparent;border-radius:7px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;text-align:left;color:#33455f}
+.user-menu-item:hover{background:#f3f7fd;color:#234b80}
+.user-menu-signout{color:#b43232}
+.user-menu-signout:hover{background:#fff3f3;color:#8e2222}
+.attendance-filter-panel{padding:20px;margin-bottom:17px}
+.attendance-select-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:end}
+.attendance-select-grid label{display:flex;flex-direction:column;gap:6px;font-size:10px;font-weight:700;color:#52627a;min-width:0}
+.attendance-select-grid select,.attendance-select-grid input{height:40px;min-height:40px;width:100%;border:1px solid #e1e7ef;border-radius:7px;padding:0 11px;font-size:11px;font-weight:500;outline:0;color:#304058;background:#fff}
+.attendance-select-grid select:disabled,.attendance-select-grid input:disabled{background:#f8fafd;color:#95a1b1;cursor:not-allowed}
+.attendance-select-grid select:focus,.attendance-select-grid input:focus{border-color:#7295c8;box-shadow:0 0 0 3px #eaf1fb}
+@media(max-width:960px){.attendance-select-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.attendance-select-grid{grid-template-columns:1fr}}

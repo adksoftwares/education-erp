@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://education-erp-xi.vercel.app/sitemap.xml

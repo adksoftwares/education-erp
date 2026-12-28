@@ -111,7 +111,9 @@ export function CourseModulesWorkspace({ branch, session, profile }) {
     }
     setSaving(true);
     setError('');
+    let uploadedPath = '';
     try {
+      const oldFilePath = editor?.mode === 'edit' ? editor.item.file_path : '';
       let record;
       const changes = {
         subject: form.subject.trim(),
@@ -133,9 +135,7 @@ export function CourseModulesWorkspace({ branch, session, profile }) {
       let fileChanges = {};
       if (form.file) {
         const uploaded = await uploadCourseModuleFile(branchId, record.id, form.file, session);
-        if (editor.mode === 'edit' && editor.item.file_path) {
-          await deleteCourseModuleFile(editor.item.file_path, session).catch(() => {});
-        }
+        uploadedPath = uploaded.path;
         fileChanges = {
           file_path: uploaded.path,
           file_name: uploaded.name,
@@ -148,10 +148,16 @@ export function CourseModulesWorkspace({ branch, session, profile }) {
       } else if (Object.keys(fileChanges).length) {
         await updateRecord('course_modules', { id: 'eq.' + record.id }, fileChanges, session);
       }
+      if (uploadedPath && oldFilePath && oldFilePath !== uploadedPath) {
+        await deleteCourseModuleFile(oldFilePath, session).catch(() => {});
+      }
       setEditor(null);
       setNotice(editor.mode === 'create' ? 'Course module created successfully.' : 'Course module updated successfully.');
       await load();
     } catch (e) {
+      if (uploadedPath) {
+        await deleteCourseModuleFile(uploadedPath, session).catch(() => {});
+      }
       setError(e.message || 'Unable to save this course module.');
     } finally {
       setSaving(false);
@@ -177,8 +183,10 @@ export function CourseModulesWorkspace({ branch, session, profile }) {
     setSaving(true);
     setError('');
     try {
-      await deleteCourseModuleFile(item.file_path, session);
       await updateRecord('course_modules', { id: 'eq.' + item.id }, { file_path: null, file_name: null, file_type: null, file_size: null }, session);
+      if (item.file_path) {
+        await deleteCourseModuleFile(item.file_path, session).catch(() => {});
+      }
       setNotice('Attachment removed.');
       await load();
     } catch (e) {

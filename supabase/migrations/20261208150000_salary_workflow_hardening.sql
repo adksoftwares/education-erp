@@ -1,4 +1,6 @@
 -- Payroll integrity: prevent duplicate periods and enforce approval transitions in PostgreSQL.
+alter table public.salary_statements add column if not exists reviewed_at timestamptz;
+
 do $$
 declare
   v_duplicate record;
