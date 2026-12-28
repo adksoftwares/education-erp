@@ -197,7 +197,7 @@ begin
       for update;
 
       if v_teacher_id is not null then
-        if exists (select 1 from public.teacher_assignments where teacher_id = v_teacher_id and branch_id = p_from_branch_id)
+        if exists (select 1 from public.teacher_class_assignments where teacher_id = v_teacher_id and branch_id = p_from_branch_id)
            or exists (select 1 from public.teacher_class_records where teacher_id = v_teacher_id and branch_id = p_from_branch_id)
            or exists (select 1 from public.salary_statements where teacher_id = v_teacher_id and branch_id = p_from_branch_id)
            or exists (select 1 from public.course_modules where teacher_id = v_teacher_id and branch_id = p_from_branch_id)
@@ -320,7 +320,7 @@ begin
        select 1 from public.teachers t
        where t.user_id = p_target_user_id
          and (
-           exists (select 1 from public.teacher_assignments where teacher_id = t.id)
+           exists (select 1 from public.teacher_class_assignments where teacher_id = t.id)
            or exists (select 1 from public.teacher_class_records where teacher_id = t.id)
            or exists (select 1 from public.salary_statements where teacher_id = t.id)
            or exists (select 1 from public.course_modules where teacher_id = t.id)
@@ -337,10 +337,9 @@ begin
      or exists (select 1 from public.approval_requests where requested_by = p_target_user_id or reviewed_by = p_target_user_id)
      or exists (select 1 from public.course_modules where created_by = p_target_user_id)
      or exists (select 1 from public.students where created_by = p_target_user_id)
-     or exists (select 1 from public.examinations where created_by = p_target_user_id)
      or exists (select 1 from public.fee_structures where created_by = p_target_user_id)
      or exists (select 1 from public.timetable_entries where created_by = p_target_user_id)
-     or exists (select 1 from public.teacher_assignments where assigned_by = p_target_user_id)
+     or exists (select 1 from public.teacher_class_assignments where assigned_by = p_target_user_id)
      or exists (select 1 from public.audit_logs where actor_user_id = p_target_user_id) then
     raise exception 'RETENTION_CONFLICT: Account has retained academic, financial or audit records and cannot be permanently deleted. Deactivate access instead.';
   end if;
