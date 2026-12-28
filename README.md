@@ -67,11 +67,11 @@ The repository includes secure Edge Functions at `supabase/functions/invite-user
 ## Frontend and production baseline
 
 - React, Vite and the React plugin are pinned to exact versions; `package-lock.json` is kept in sync for repeatable CI installs.
-- GitHub Actions runs `npm ci`, `npm test` (automated unit, SQL/migration security checks, finance math, role boundaries, and CSP alignment checks), and `npm run build` on pushes and pull requests.
-- `vercel.json` serves the SPA fallback and applies strict browser security headers, including pinning `connect-src` and `img-src` to the production Supabase URL (verified against `VITE_SUPABASE_URL` by `npm test`).
+- `package.json` runs `npm test` automatically via `prebuild` before every `vite build`, so GitHub Actions (`npm ci` + `npm run build`) and Vercel builds verify SQL migration/RLS/RPC invariants, finance/role/CSV unit logic, and `vercel.json` CSP alignment automatically.
+- `vercel.json` serves the SPA fallback and applies strict browser security headers, pinning `connect-src` and `img-src` to `https://zkatyxfqtdnarljfemrj.supabase.co` (checked against `VITE_SUPABASE_URL` by `npm test`).
 - The frontend includes keyboard skip navigation, visible focus states, reduced-motion support, responsive mobile navigation, a startup state, a rendering-error boundary and visible dashboard data errors.
 - Dashboard data failures are surfaced instead of being silently represented as empty/zero records.
-- Live Supabase security checks (`RLS`, cross-branch isolation, Accountant Good Shepherd scope, Parent verified-link scope, Teacher class restriction, Storage permissions, and expired/revoked session behavior) can also be run directly via `tests/security-matrix-live.test.mjs` with role test credentials.
+- **Verification status:** Automated offline checks (`npm test`) pass in CI and locally. Live role checks (`tests/security-matrix-live.test.mjs` with `ERP_LIVE_SECURITY_TESTS=1` plus browser QA) were verified against live Supabase for the 5 non-Director test roles (VA Manager, GSIS Accountant, Teacher, Student, Parent). Director interactive verification, custom SMTP email delivery, and live CI execution with protected secrets remain tracked in [docs/production-release-checklist.md](docs/production-release-checklist.md).
 
 
 ## Teacher availability and automatic timetable

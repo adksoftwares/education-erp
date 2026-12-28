@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Live end-to-end Supabase RLS, role isolation, storage, session, and edge-function security test suite.
+ * Live end-to-end Supabase RLS, role isolation, storage, audit, and edge-function security test suite.
+ * Tests the 5 non-Director role test accounts (VA Manager, GSIS Accountant, Teacher, Student, Parent);
+ * Director and GSIS Branch Manager live checks require owner credentials and are tracked in docs/production-release-checklist.md.
  * Skipped cleanly in offline CI unless ERP_LIVE_SECURITY_TESTS=1 and role credentials are supplied.
  */
 const RUN_LIVE = process.env.ERP_LIVE_SECURITY_TESTS === '1';
@@ -127,6 +129,20 @@ test('Live Supabase security & RLS matrix across all roles', { skip: !RUN_LIVE |
   await t.test('Teacher cannot delete attendance records or forge salary statements', async () => {
     const delAtt = await api('/rest/v1/attendance_records?id=not.is.null', { method: 'DELETE', token: teacher.access_token });
     assert.ok(!delAtt.ok || (Array.isArray(delAtt.data) && delAtt.data.length === 0));
+
+    const badAuditInsert = await api('/rest/v1/audit_logs', {
+      method: 'POST',
+      token: teacher.access_token,
+      body: { branch_id: GSIS_BRANCH_ID, action: 'FORGED', table_name: 'profiles', record_id: 'fake' }
+    });
+    assert.ok(!badAuditInsert.ok, 'Clients must not insert directly into audit_logs');
+
+    const badEduStorage = await fetch(`${SUPABASE_URL}/storage/v1/object/education-documents/${GSIS_BRANCH_ID}/unauthorized.txt`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${student.access_token}`, 'Content-Type': 'text/plain' },
+      body: 'unauthorized'
+    });
+    assert.ok(!badEduStorage.ok, 'Student must not upload to education-documents bucket');
 
     const badPayroll = await api('/rest/v1/salary_statements', {
       method: 'POST',

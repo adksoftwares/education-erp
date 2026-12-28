@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "npm test",
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/migrations-security.test.mjs tests/erp-logic.test.mjs tests/security-matrix-live.test.mjs",

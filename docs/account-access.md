@@ -37,4 +37,4 @@ Navigation is filtered by the signed-in role. Branch selection is restricted to 
 - Configure Supabase Auth Site URL and Redirect URLs for the deployed frontend, and configure the invitation email provider/template.
 - Set frontend `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
-A dedicated Education ERP Supabase project is required before invitations and live account sessions can be used in production.
+Ensure all migrations, Edge Functions (`invite-user`, `manage-user`), Auth redirect URLs, and email templates are verified on the target Supabase project (`zkatyxfqtdnarljfemrj.supabase.co` in the current setup) before onboarding production users; see [production-release-checklist.md](production-release-checklist.md).
