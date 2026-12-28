@@ -49,29 +49,29 @@ Responsive React + Vite frontend for a centralized, browser-based, multi-branch 
 
 ## Backend setup
 
-See [docs/supabase-setup.md](docs/supabase-setup.md) and copy `.env.example` to `.env` after creating a Supabase project.
+See [docs/supabase-setup.md](docs/supabase-setup.md) and copy `.env.example` to `.env` for local development.
 
-**Deployment status:** a dedicated Education ERP Supabase project has not yet been provisioned. All SQL migrations and Edge Function code are committed to GitHub, but have not been applied/deployed to a live Education ERP backend. No real student/staff records or production credentials are included.
+**Deployment status:** Connected to the provisioned Education ERP Supabase project (`zkatyxfqtdnarljfemrj.supabase.co`) and deployed to Vercel (`https://education-erp-xi.vercel.app`). Schema migrations in `supabase/migrations/` and Edge Functions (`invite-user`, `manage-user`) power live authentication, PostgreSQL Row Level Security (RLS), and branch-isolated operations. Re-apply any new migration files in filename order whenever upgrading an environment.
 
 
 ## Live data connection
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the hosting environment. Apply every SQL migration in `supabase/migrations/` to a dedicated Education ERP Supabase project, then configure Auth and deploy the invitation Edge Function. The implemented workspaces use authenticated Supabase requests and database RLS for their supported operations. Never place a service-role key in browser environment variables.
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the hosting environment (matching the Supabase origin allowed in `vercel.json` Content Security Policy). Apply every SQL migration in `supabase/migrations/` in filename order, then configure Auth and deploy the `invite-user` and `manage-user` Edge Functions. All implemented workspaces use authenticated Supabase requests and database RLS. Never place a service-role key in browser environment variables.
 
 
-## Secure user invitations
+## Secure user invitations & account management
 
-The repository includes secure Edge Functions at `supabase/functions/invite-user/index.ts` and `supabase/functions/manage-user/index.ts`. Deploy both to the dedicated Education ERP Supabase project and configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the approved `APP_ORIGIN` as server-side function secrets. The service-role key must never be added to Vite/browser environment variables. The functions validate the caller's access token and enforce Director / Branch Manager institution scopes for invitations, account detail edits, password-reset emails and permanent account deletion. The function sources are committed but have not been deployed because no Education ERP Supabase project is connected.
+The repository includes secure Edge Functions at `supabase/functions/invite-user/index.ts` and `supabase/functions/manage-user/index.ts`. Deploy both to the Supabase project with `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and optional extra `APP_ORIGIN` values configured as server-side function secrets. The service-role key must never be added to Vite/browser environment variables. Both functions validate the caller's access token, enforce Director / Branch Manager institution scopes, run account updates and institution moves inside a transactional PostgreSQL RPC (`admin_transfer_or_update_account`), enforce academic/financial retention before permanent account deletion, revoke active sessions on admin password reset, and fail loudly if audit logging fails.
 
 
 ## Frontend and production baseline
 
-- React, Vite and the React plugin are pinned to exact versions; the npm lockfile is kept in sync for repeatable CI installs.
-- GitHub Actions installs from the lockfile and creates the Vite production build on pushes and pull requests.
-- Vercel deployment configuration serves the SPA fallback and applies baseline browser security headers. Review the Content Security Policy against any custom Supabase domain or additional third-party integrations before launch.
+- React, Vite and the React plugin are pinned to exact versions; `package-lock.json` is kept in sync for repeatable CI installs.
+- GitHub Actions runs `npm ci`, `npm test` (automated unit, SQL/migration security checks, finance math, role boundaries, and CSP alignment checks), and `npm run build` on pushes and pull requests.
+- `vercel.json` serves the SPA fallback and applies strict browser security headers, including pinning `connect-src` and `img-src` to the production Supabase URL (verified against `VITE_SUPABASE_URL` by `npm test`).
 - The frontend includes keyboard skip navigation, visible focus states, reduced-motion support, responsive mobile navigation, a startup state, a rendering-error boundary and visible dashboard data errors.
 - Dashboard data failures are surfaced instead of being silently represented as empty/zero records.
-- Runtime deployment still requires a dedicated Supabase project, all migrations applied in order, Auth invitation Edge Function deployed, environment variables configured, and live role/RLS checks. A successful frontend build alone does not certify the backend or institution data as production-ready.
+- Live Supabase security checks (`RLS`, cross-branch isolation, Accountant Good Shepherd scope, Parent verified-link scope, Teacher class restriction, Storage permissions, and expired/revoked session behavior) can also be run directly via `tests/security-matrix-live.test.mjs` with role test credentials.
 
 
 ## Teacher availability and automatic timetable
@@ -79,9 +79,8 @@ The repository includes secure Edge Functions at `supabase/functions/invite-user
 - Teachers maintain their recurring weekly free-hour grid: Sunday–Saturday, 09:00–18:00, one-hour slots.
 - Institution managers and the Director can view teacher availability for planning.
 - Managers add one or more batch/class + subject + teacher + weekly lesson count rows, generate a conflict-aware preview, then publish the timetable.
-- The scheduler respects teacher availability, existing teacher/class/room bookings and the one-hour slot rule. Database exclusion constraints remain the final protection against overlapping sessions.
+- The scheduler respects teacher availability, existing teacher/class/room bookings and the one-hour slot rule. Database exclusion constraints remain the final protection against overlapping sessions, and alert notifications are generated when published slots are edited or deleted.
 - Teachers see their own teaching timetable; students see published timetable entries only for their enrolled classes.
-- Apply `20261211160000_teacher_availability_auto_timetable.sql` after the existing migrations before using this workflow. The Education ERP Supabase project has not yet been provisioned, so this migration is committed but not applied to a live database.
 
 
 ## Teacher course modules

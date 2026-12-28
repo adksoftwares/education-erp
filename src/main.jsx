@@ -2,15 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppErrorBoundary } from './app-error-boundary.jsx';
 import { createRoot } from 'react-dom/client';
 import {
-  LayoutDashboard, Users, GraduationCap, BookOpen, CalendarDays, ClipboardCheck,
-  Wallet, BadgeDollarSign, FileText, Bell, Settings, Menu, X, ChevronDown,
-  ChevronRight, ArrowUpRight, ArrowDownRight, Download, Plus, MoreHorizontal,
-  ShieldCheck, Building2, CheckCircle2, AlertCircle, UserRound,
-  FileSpreadsheet, LogOut, RefreshCw
+  Bell, Settings, Menu, X, ChevronDown, ChevronRight, MoreHorizontal,
+  Building2, AlertCircle, CalendarDays, LogOut, RefreshCw
 } from 'lucide-react';
 import './style.css';
 import { ManagementWorkspace } from './management.jsx';
 import { RoleDashboard } from './role-dashboard.jsx';
+import { DEFAULT_BRANCHES, NAV, getAllowedPages } from './config/navigation.js';
+import { getInitials, formatTimeAgo, buildMonthlySeries, computeDirectorStats } from './utils/format.js';
+import { LoginView, PasswordSetupView } from './components/AuthViews.jsx';
+import { DirectorDashboard } from './components/DirectorDashboard.jsx';
 import {
   signIn, restoreSession, signOut, getWorkspaceProfile,
   setAccountPassword, requestPasswordReset, getBranches, listRecords, hasSavedSession, getCachedWorkspace
@@ -18,82 +19,6 @@ import {
 
 const PAGE_STORAGE_KEY = 'education-erp-active-page';
 const BRANCH_STORAGE_KEY = 'education-erp-active-branch';
-
-const DEFAULT_BRANCHES = ['All branches', 'Good Shepherd International School', 'Victorian Academy'];
-const NAV = [
-  { group: 'OVERVIEW', items: [['Dashboard', LayoutDashboard], ['Branches', Building2], ['Users & Roles', ShieldCheck], ['Managers', UserRound]] },
-  { group: 'ACADEMICS', items: [['Students', GraduationCap], ['Teachers', Users], ['Courses & Divisions', BookOpen], ['Classes', BookOpen], ['Enrolments', GraduationCap], ['Teacher Assignments', Users], ['Timetable', CalendarDays], ['Course Modules', BookOpen], ['Attendance', ClipboardCheck], ['Attendance Corrections', ClipboardCheck], ['Class Delivery', ClipboardCheck], ['Examinations', FileText]] },
-  { group: 'FINANCE', items: [['Fees & Payments', Wallet], ['Fee Structures', FileText], ['Teacher Payroll', BadgeDollarSign], ['Financial Reports', FileSpreadsheet], ['Reports Center', FileText]] },
-  { group: 'SYSTEM', items: [['Documents', FileText], ['Approvals', CheckCircle2], ['Notifications', Bell], ['Audit Trail', ShieldCheck], ['Settings', Settings]] }
-];
-
-const ROLE_PAGES = {
-  director: ['Dashboard', 'Branches', 'Users & Roles', 'Managers', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Enrolments', 'Teacher Assignments', 'Timetable', 'Course Modules', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Audit Trail', 'Settings', 'Approvals'],
-  branch_manager: ['Dashboard', 'Students', 'Teachers', 'Courses & Divisions', 'Classes', 'Enrolments', 'Teacher Assignments', 'Timetable', 'Course Modules', 'Attendance', 'Attendance Corrections', 'Class Delivery', 'Examinations', 'Fees & Payments', 'Fee Structures', 'Teacher Payroll', 'Financial Reports', 'Reports Center', 'Documents', 'Notifications', 'Approvals', 'Users & Roles'],
-  accountant: ['Dashboard', 'Fees & Payments', 'Fee Structures', 'Financial Reports', 'Reports Center', 'Notifications'],
-  teacher: ['Dashboard', 'Timetable', 'Course Modules', 'Attendance', 'Class Delivery', 'Examinations', 'Teacher Payroll', 'Reports Center', 'Notifications'],
-  student: ['Dashboard', 'Timetable', 'Course Modules', 'Attendance', 'Examinations', 'Fees & Payments', 'Reports Center', 'Notifications'],
-  parent: ['Dashboard', 'Students', 'Timetable', 'Attendance', 'Examinations', 'Fees & Payments', 'Reports Center', 'Notifications']
-};
-
-function formatCurrency(amount) {
-  const n = Number(amount) || 0;
-  if (n >= 1_000_000) return `Rs. ${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `Rs. ${(n / 1_000).toFixed(1)}K`;
-  return `Rs. ${n.toLocaleString('en-US')}`;
-}
-
-function getInitials(name) {
-  const parts = String(name || 'User').trim().split(/\s+/);
-  return parts.slice(0, 2).map(p => p[0]?.toUpperCase() || '').join('') || 'U';
-}
-
-function formatTimeAgo(iso) {
-  if (!iso) return '';
-  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
-}
-
-function buildMonthlySeries(payments, branches, monthsCount) {
-  const gsisId = branches.find(b => b.code === 'GSIS')?.id;
-  const vaId = branches.find(b => b.code === 'VA')?.id;
-  const now = new Date();
-  const buckets = [];
-  for (let i = monthsCount - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    buckets.push({
-      key,
-      label: d.toLocaleString('en-US', { month: 'short' }),
-      gsis: 0,
-      va: 0
-    });
-  }
-  const byKey = Object.fromEntries(buckets.map(b => [b.key, b]));
-  for (const p of payments) {
-    if (!p.paid_at) continue;
-    const d = new Date(p.paid_at);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const bucket = byKey[key];
-    if (!bucket) continue;
-    const amt = (Number(p.amount) || 0) * (p.reversal_of ? -1 : 1);
-    if (p.branch_id === gsisId) bucket.gsis += amt;
-    else if (p.branch_id === vaId) bucket.va += amt;
-  }
-  const maxVal = Math.max(600_000, ...buckets.flatMap(b => [b.gsis, b.va]));
-  return {
-    maxVal,
-    items: buckets.map(b => ({
-      ...b,
-      gsisPct: b.gsis > 0 ? Math.max(6, Math.round((b.gsis / maxVal) * 100)) : 0,
-      vaPct: b.va > 0 ? Math.max(6, Math.round((b.va / maxVal) * 100)) : 0
-    }))
-  };
-}
 
 function App() {
   const initial = useMemo(() => getCachedWorkspace(), []);
@@ -324,6 +249,21 @@ function App() {
     }
   };
 
+  const handleRequestReset = async e => {
+    e.preventDefault();
+    setAuthBusy(true);
+    setAuthError('');
+    setAuthNotice('');
+    try {
+      await requestPasswordReset(email);
+      setAuthNotice('Password reset instructions have been sent if an account exists for that email.');
+    } catch (err) {
+      setAuthError(err.message || 'Unable to send reset email.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   const handleSignOut = async () => {
     setUserMenuOpen(false);
     await signOut();
@@ -338,11 +278,8 @@ function App() {
     setShowLogin(true);
   };
 
-  const managerBranchCode = profile?.memberships?.[0]?.branches?.code;
-  const managerPages = managerBranchCode === 'GSIS'
-    ? ROLE_PAGES.branch_manager.filter(p => !['Fees & Payments', 'Fee Structures', 'Financial Reports'].includes(p))
-    : ROLE_PAGES.branch_manager;
-  const allowedPages = roleKey === 'branch_manager' ? managerPages : (ROLE_PAGES[roleKey] || ROLE_PAGES.student);
+  const allowedPages = useMemo(() => getAllowedPages(roleKey, profile), [roleKey, profile]);
+
   useEffect(() => {
     if (!showLogin && page !== 'Help & Support' && !allowedPages.includes(page)) {
       setPage('Dashboard');
@@ -358,7 +295,11 @@ function App() {
     if (showLogin || roleKey !== 'director') return;
     try { localStorage.setItem(BRANCH_STORAGE_KEY, branch); } catch { /* ignore */ }
   }, [showLogin, roleKey, branch]);
-  const visibleNav = NAV.map(g => ({ ...g, items: g.items.filter(([name]) => allowedPages.includes(name)) })).filter(g => g.items.length);
+
+  const visibleNav = useMemo(
+    () => NAV.map(g => ({ ...g, items: g.items.filter(([name]) => allowedPages.includes(name)) })).filter(g => g.items.length),
+    [allowedPages]
+  );
 
   const branchOptions = useMemo(() => {
     if (roleKey !== 'director') return [profile?.memberships?.[0]?.branches?.name || branch];
@@ -371,42 +312,10 @@ function App() {
     [dashData.branches, branch]
   );
 
-  const scopeByBranch = useCallback(
-    rows => (!selectedBranchObj ? rows : rows.filter(r => r.branch_id === selectedBranchObj.id)),
-    [selectedBranchObj]
+  const stats = useMemo(
+    () => computeDirectorStats(dashData, selectedBranchObj),
+    [dashData, selectedBranchObj]
   );
-
-  const stats = useMemo(() => {
-    const scopedStudents = scopeByBranch(dashData.students);
-    const activeStudents = scopedStudents.filter(s => s.status === 'active').length;
-    const scopedTeachers = scopeByBranch(dashData.teachers);
-    const activeTeachers = scopedTeachers.filter(t => t.employment_status === 'active').length;
-    const scopedPayments = scopeByBranch(dashData.payments);
-    const scopedFees = scopeByBranch(dashData.feeAccounts);
-    const collected = scopedPayments.reduce((sum, p) => sum + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0), 0);
-    const billedByStudent = {};
-    const paidByStudent = {};
-    scopedFees.forEach(f => {
-      const k = `${f.branch_id || ''}:${f.student_id || f.id}`;
-      billedByStudent[k] = (billedByStudent[k] || 0) + (Number(f.amount_due) || 0);
-    });
-    scopedPayments.forEach(p => {
-      const k = `${p.branch_id || ''}:${p.student_id || p.id}`;
-      paidByStudent[k] = (paidByStudent[k] || 0) + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0);
-    });
-    const outstanding = Object.entries(billedByStudent).reduce(
-      (sum, [k, due]) => sum + Math.max(0, due - (paidByStudent[k] || 0)),
-      0
-    );
-    return {
-      totalStudents: scopedStudents.length,
-      activeStudents,
-      totalTeachers: scopedTeachers.length,
-      activeTeachers,
-      collected,
-      outstanding
-    };
-  }, [dashData, scopeByBranch]);
 
   const chart = useMemo(
     () => buildMonthlySeries(dashData.payments, dashData.branches, Number(chartRange)),
@@ -440,12 +349,13 @@ function App() {
   }, [dashData.auditLogs, dashData.branches]);
 
   const pendingCounts = useMemo(() => {
-    const corr = scopeByBranch(dashData.corrections).filter(c => c.status === 'pending').length;
-    const reqs = scopeByBranch(dashData.approvals).filter(a => a.status === 'pending');
+    const scope = rows => (!selectedBranchObj ? rows : rows.filter(r => r.branch_id === selectedBranchObj.id));
+    const corr = scope(dashData.corrections).filter(c => c.status === 'pending').length;
+    const reqs = scope(dashData.approvals).filter(a => a.status === 'pending');
     const payroll = reqs.filter(r => /salary|payroll/i.test(r.request_type)).length;
     const other = reqs.length - payroll;
     return { corr, other, payroll, total: corr + reqs.length };
-  }, [dashData.corrections, dashData.approvals, scopeByBranch]);
+  }, [dashData.corrections, dashData.approvals, selectedBranchObj]);
 
   const unreadNotifications = useMemo(
     () => dashData.notifications.filter(n => !n.read_at).length,
@@ -478,42 +388,16 @@ function App() {
 
   if (passwordSetup) {
     return (
-      <div className="login-wrap">
-        <div className="login-art">
-          <div className="brand-mark">GS<span>+</span>VA</div>
-          <div className="art-copy">
-            <div className="eyebrow">SECURE ACCOUNT ACTIVATION</div>
-            <h1>Your account.<br />Your workspace.<br /><em>Your access.</em></h1>
-            <p>Complete your account setup to access your assigned institution.</p>
-          </div>
-          <div className="art-orb orb-one" />
-          <div className="art-orb orb-two" />
-        </div>
-        <div className="login-panel">
-          <div className="login-top">
-            <div className="brand-mark dark">GS<span>+</span>VA</div>
-            <span className="secure"><ShieldCheck size={14} /> ACCOUNT SETUP</span>
-          </div>
-          <form className="login-form" onSubmit={handleInvitationPassword}>
-            <div className="eyebrow blue">WELCOME</div>
-            <h2>Create your password</h2>
-            <p className="muted">Choose a personal password (at least 10 characters) before entering your workspace.</p>
-            <label>New password</label>
-            <input type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 10 characters" />
-            <label>Confirm password</label>
-            <input type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Enter your password again" />
-            <button type="submit" className="primary full" disabled={authBusy || newPassword.length < 10 || !confirmPassword}>
-              {authBusy ? 'Saving password…' : 'Save personal password'} <ChevronRight size={17} />
-            </button>
-            <button type="button" className="secondary full" style={{ marginTop: 8 }} onClick={handleSignOut} disabled={authBusy}>
-              Sign out
-            </button>
-            {authError && <div className="auth-error">{authError}</div>}
-            <div className="demo-note"><ShieldCheck size={15} /> Your account is protected by secure authentication.</div>
-          </form>
-          <div className="login-bottom">© 2026 Education Management System</div>
-        </div>
-      </div>
+      <PasswordSetupView
+        newPassword={newPassword}
+        setNewPassword={setNewPassword}
+        confirmPassword={confirmPassword}
+        setConfirmPassword={setConfirmPassword}
+        authBusy={authBusy}
+        authError={authError}
+        onSubmit={handleInvitationPassword}
+        onSignOut={handleSignOut}
+      />
     );
   }
 
@@ -523,80 +407,23 @@ function App() {
 
   if (showLogin) {
     return (
-      <div className="login-wrap">
-        <div className="login-art">
-          <div className="brand-mark">GS<span>+</span>VA</div>
-          <div className="art-copy">
-            <div className="eyebrow">EDUCATION MANAGEMENT PLATFORM</div>
-            <h1>One platform.<br />Two institutions.<br /><em>Complete control.</em></h1>
-            <p>A unified workspace for Good Shepherd International School and Victorian Academy.</p>
-            <div className="art-foot"><ShieldCheck size={17} /> Secure role-based access <span>•</span> Built for education</div>
-          </div>
-          <div className="art-orb orb-one" />
-          <div className="art-orb orb-two" />
-        </div>
-        <div className="login-panel">
-          <div className="login-top">
-            <div className="brand-mark dark">GS<span>+</span>VA</div>
-            <span className="secure"><ShieldCheck size={14} /> SECURE LOGIN</span>
-          </div>
-          {forgotMode ? (
-            <form
-              className="login-form"
-              onSubmit={async e => {
-                e.preventDefault();
-                setAuthBusy(true);
-                setAuthError('');
-                setAuthNotice('');
-                try {
-                  await requestPasswordReset(email);
-                  setAuthNotice('Password reset instructions have been sent if an account exists for that email.');
-                } catch (err) {
-                  setAuthError(err.message || 'Unable to send reset email.');
-                } finally {
-                  setAuthBusy(false);
-                }
-              }}
-            >
-              <div className="eyebrow blue">ACCOUNT RECOVERY</div>
-              <h2>Reset your password</h2>
-              <p className="muted">Enter your registered email address to receive a password recovery link.</p>
-              <label>Email address</label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
-              <div className="login-row">
-                <span />
-                <a href="#login" onClick={e => { e.preventDefault(); setForgotMode(false); setAuthError(''); setAuthNotice(''); }}>Back to sign in</a>
-              </div>
-              <button type="submit" className="primary full" disabled={authBusy || !email}>
-                {authBusy ? 'Sending link…' : 'Send reset link'} <ChevronRight size={17} />
-              </button>
-              {authNotice && <div className="notice success" style={{ marginTop: 12 }}><CheckCircle2 size={15} /> {authNotice}</div>}
-              {authError && <div className="auth-error">{authError}</div>}
-              <div className="demo-note"><ShieldCheck size={15} /> Recovery links expire automatically · Supabase Auth</div>
-            </form>
-          ) : (
-            <form className="login-form" onSubmit={handleSignIn} noValidate>
-              <div className="eyebrow blue">WELCOME BACK</div>
-              <h2>Sign in to your workspace</h2>
-              <p className="muted">Enter your account details to continue.</p>
-              <label htmlFor="login-email">Email address</label>
-              <input id="login-email" ref={emailInputRef} type="email" autoComplete="username" inputMode="email" required enterKeyHint="next" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
-              <label htmlFor="login-password">Password</label>
-              <input id="login-password" ref={passwordInputRef} type="password" required autoComplete="current-password" enterKeyHint="go" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
-              <div className="login-row">
-                <span className="session-note">Secure session · Sign out on shared devices</span>
-                <a href="#forgot" onClick={e => { e.preventDefault(); setForgotMode(true); setAuthError(''); setAuthNotice(''); }}>Forgot password?</a>
-              </div>
-              <button type="submit" className="primary full" disabled={authBusy || !email.trim() || !password}>
-                {authBusy ? 'Signing in…' : 'Sign in'} <ChevronRight size={17} />
-              </button>
-              {authError && <div className="auth-error">{authError}</div>}
-              <div className="demo-note"><ShieldCheck size={15} /> Secure sign-in · Supabase Auth</div>
-            </form>
-          )}
-          <div className="login-bottom">© 2026 Education Management System <span>Privacy · Support</span></div>
-        </div>
-      </div>
+      <LoginView
+        forgotMode={forgotMode}
+        setForgotMode={setForgotMode}
+        email={email}
+        setEmail={setEmail}
+        password={password}
+        setPassword={setPassword}
+        authBusy={authBusy}
+        authError={authError}
+        authNotice={authNotice}
+        setAuthError={setAuthError}
+        setAuthNotice={setAuthNotice}
+        emailInputRef={emailInputRef}
+        passwordInputRef={passwordInputRef}
+        onSignIn={handleSignIn}
+        onRequestReset={handleRequestReset}
+      />
     );
   }
 
@@ -686,142 +513,25 @@ function App() {
           {dashboardError && page === 'Dashboard' && <div className="notice" role="alert"><AlertCircle size={16} />{dashboardError}<button type="button" onClick={loadDashboard}><RefreshCw size={14} /> Retry</button></div>}
           {page === 'Dashboard' ? (
             roleKey === 'director' ? (
-              <>
-                <div className="page-heading">
-                  <div>
-                    <div className="eyebrow blue">{role.toUpperCase()} OVERVIEW</div>
-                    <h1>Good morning, {displayName} <span>✦</span></h1>
-                    <p>Live overview across your connected institutions.</p>
-                  </div>
-                  <div className="heading-actions">
-                    <button className="secondary" onClick={() => go('Reports Center')}><Download size={16} /> Export reports</button>
-                    <button className="primary" onClick={() => go('Students')}><Plus size={17} /> Add student</button>
-                  </div>
-                </div>
-                <div className="welcome-strip">
-                  <div className="welcome-icon"><Building2 size={21} /></div>
-                  <div>
-                    <b>{branch === 'All branches' ? 'Both institutions are in view' : branch}</b>
-                    <p>{branch === 'All branches' ? 'Live consolidated database metrics across Good Shepherd & Victorian Academy.' : 'Viewing live branch-scoped metrics and activity.'}</p>
-                  </div>
-                  <span className="live-status"><i /> LIVE DATABASE</span>
-                </div>
-                <div className="stats-grid">
-                  <Stat title="Total students" value={stats.totalStudents.toLocaleString()} change={`${stats.activeStudents} active`} trend="up" note="in database" icon={GraduationCap} tone="blue" />
-                  <Stat title="Teaching staff" value={stats.totalTeachers.toLocaleString()} change={`${stats.activeTeachers} active`} trend="up" note="in database" icon={Users} tone="purple" />
-                  <Stat title="Fees collected" value={formatCurrency(stats.collected)} change={`${scopeByBranch(dashData.payments).length} receipts`} trend="up" note="recorded" icon={Wallet} tone="green" />
-                  <Stat title="Outstanding fees" value={formatCurrency(stats.outstanding)} change={`${scopeByBranch(dashData.feeAccounts).length} accounts`} trend="down" note="balance due" icon={BadgeDollarSign} tone="orange" />
-                </div>
-                <div className="dashboard-grid">
-                  <section className="panel performance">
-                    <div className="panel-head">
-                      <div><h3>Institution performance</h3><p>Monthly fee collection overview</p></div>
-                      <select value={chartRange} onChange={e => setChartRange(e.target.value)}>
-                        <option value="6">Last 6 months</option>
-                        <option value="12">Last 12 months</option>
-                      </select>
-                    </div>
-                    <div className="chart-legend">
-                      <span><i className="legend-blue" /> Good Shepherd</span>
-                      <span><i className="legend-purple" /> Victorian Academy</span>
-                    </div>
-                    <div className="chart">
-                      <div className="y-labels">
-                        <span>{formatCurrency(chart.maxVal)}</span>
-                        <span>{formatCurrency(chart.maxVal * 0.75)}</span>
-                        <span>{formatCurrency(chart.maxVal * 0.5)}</span>
-                        <span>{formatCurrency(chart.maxVal * 0.25)}</span>
-                        <span>Rs. 0</span>
-                      </div>
-                      <div className="chart-main">
-                        <div className="grid-lines"><i /><i /><i /><i /><i /></div>
-                        <div className="bars">
-                          {chart.items.map(item => (
-                            <div className="bar-set" key={item.key}>
-                              <div className="bar-pair">
-                                <i className="bar b1" style={{ height: item.gsisPct + '%' }} title={`Good Shepherd: ${formatCurrency(item.gsis)}`} />
-                                <i className="bar b2" style={{ height: item.vaPct + '%' }} title={`Victorian Academy: ${formatCurrency(item.va)}`} />
-                              </div>
-                              <small>{item.label}</small>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </section>
-                  <section className="panel branch-panel">
-                    <div className="panel-head">
-                      <div><h3>Branch snapshot</h3><p>Live institutional summary</p></div>
-                      <button className="more-btn" onClick={() => go('Branches')}><MoreHorizontal /></button>
-                    </div>
-                    {branchSnapshots.map(b => (
-                      <BranchCard
-                        key={b.id}
-                        name={b.name}
-                        sub={b.sub}
-                        students={b.students.toLocaleString()}
-                        teachers={b.teachers.toLocaleString()}
-                        color={b.color}
-                        onClick={() => setBranch(b.name)}
-                      />
-                    ))}
-                    <button className="text-link" onClick={() => go('Branches')}>View branch details <ArrowUpRight size={14} /></button>
-                  </section>
-                </div>
-                <div className="lower-grid">
-                  <section className="panel">
-                    <div className="panel-head">
-                      <div><h3>Recent activity</h3><p>Live audit events from your workspace</p></div>
-                      <button className="text-link" onClick={() => go('Audit Trail')}>View audit trail <ArrowUpRight size={14} /></button>
-                    </div>
-                    <div className="activity-list">
-                      {recentActivities.length ? recentActivities.map((a, i) => (
-                        <div className="activity" key={i}>
-                          <div className={`activity-icon ${a.tone}`}>
-                            {a.tone === 'success' ? <CheckCircle2 size={16} /> : a.tone === 'warning' ? <AlertCircle size={16} /> : <Users size={16} />}
-                          </div>
-                          <div className="activity-copy"><b>{a.title}</b><small>{a.sub}</small></div>
-                          <time>{a.time}</time>
-                        </div>
-                      )) : (
-                        <div className="activity">
-                          <div className="activity-copy">
-                            <b>No audit events yet</b>
-                            <small>Register students or submit approvals to record live audit activity.</small>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                  <section className="panel approvals">
-                    <div className="panel-head">
-                      <div><h3>Pending approvals</h3><p>Items requiring your attention</p></div>
-                      <span className="pending-count">{String(pendingCounts.total).padStart(2, '0')}</span>
-                    </div>
-                    <div className="approval-row">
-                      <div className="approval-symbol amber"><ClipboardCheck size={17} /></div>
-                      <div><b>Attendance corrections</b><small>Pending manager review</small></div>
-                      <span>{String(pendingCounts.corr).padStart(2, '0')}</span>
-                    </div>
-                    <div className="approval-row">
-                      <div className="approval-symbol blue-soft"><UserRound size={17} /></div>
-                      <div><b>General branch requests</b><small>Pending approval items</small></div>
-                      <span>{String(pendingCounts.other).padStart(2, '0')}</span>
-                    </div>
-                    <div className="approval-row">
-                      <div className="approval-symbol green-soft"><BadgeDollarSign size={17} /></div>
-                      <div><b>Payroll authorization</b><small>Pending salary approvals</small></div>
-                      <span>{String(pendingCounts.payroll).padStart(2, '0')}</span>
-                    </div>
-                    <button className="secondary full" onClick={() => go('Approvals')}>Review all approvals <ChevronRight size={16} /></button>
-                  </section>
-                </div>
-              </>
+              <DirectorDashboard
+                role={role}
+                displayName={displayName}
+                branch={branch}
+                setBranch={setBranch}
+                stats={stats}
+                chart={chart}
+                chartRange={chartRange}
+                setChartRange={setChartRange}
+                branchSnapshots={branchSnapshots}
+                recentActivities={recentActivities}
+                pendingCounts={pendingCounts}
+                go={go}
+              />
             ) : (
               <RoleDashboard profile={profile} go={go} branch={branch} session={session} />
             )
           ) : (
-            <GenericPage
+            <ManagementWorkspace
               page={page}
               branch={branch}
               query={query}
@@ -840,42 +550,6 @@ function App() {
       </main>
     </div>
   );
-}
-
-function Stat({ title, value, change, trend, note, icon: Icon, tone }) {
-  return (
-    <div className="stat-card">
-      <div className="stat-top"><span>{title}</span><div className={`stat-icon ${tone}`}><Icon size={18} /></div></div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-foot">
-        <span className={trend === 'up' ? 'positive' : 'negative'}>
-          {trend === 'up' ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />} {change}
-        </span>
-        <small>{note}</small>
-      </div>
-    </div>
-  );
-}
-
-function BranchCard({ name, sub, students, teachers, color, onClick }) {
-  return (
-    <button className="branch-card" onClick={onClick}>
-      <div className={`branch-emblem ${color}`}><Building2 size={19} /></div>
-      <div className="branch-info">
-        <b>{name}</b>
-        <small>{sub}</small>
-        <div className="branch-metrics">
-          <span><GraduationCap size={13} />{students} students</span>
-          <span><Users size={13} />{teachers} teachers</span>
-        </div>
-      </div>
-      <ChevronRight size={17} />
-    </button>
-  );
-}
-
-function GenericPage(props) {
-  return <ManagementWorkspace {...props} />;
 }
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><AppErrorBoundary><App /></AppErrorBoundary></React.StrictMode>);

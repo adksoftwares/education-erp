@@ -15,8 +15,8 @@ This repository now contains the first database foundation for the Education ERP
 
 ## Apply the migration
 
-1. Create a Supabase project for this client.
-2. Open the Supabase SQL Editor and run these migrations in filename order:
+1. Create or connect the Education ERP Supabase project (`zkatyxfqtdnarljfemrj.supabase.co` in production).
+2. Open the Supabase SQL Editor (or `supabase db push`) and apply all migrations in filename order:
    - `supabase/migrations/20261207220000_initial_core_schema.sql`
    - `supabase/migrations/20261208100000_role_security_workflows.sql`
    - `supabase/migrations/20261208130000_timetable_conflicts_auto_receipts.sql`
@@ -25,6 +25,14 @@ This repository now contains the first database foundation for the Education ERP
    - `supabase/migrations/20261208190000_examination_result_publication.sql`
    - `supabase/migrations/20261208200000_fee_structure_application.sql`
    - `supabase/migrations/20261208210000_payment_reversals_receipts.sql`
+   - `supabase/migrations/20261211160000_teacher_availability_auto_timetable.sql`
+   - `supabase/migrations/20261212090000_subject_wise_attendance.sql`
+   - `supabase/migrations/20261212100000_teacher_course_modules.sql`
+   - `supabase/migrations/20261212110000_fix_rls_teacher_recursion.sql`
+   - `supabase/migrations/20261212120000_security_hardening.sql`
+   - `supabase/migrations/20261212130000_timetable_change_alerts.sql`
+   - `supabase/migrations/20261228150000_transactional_account_ops_and_retention.sql`
+3. Deploy Edge Functions `supabase/functions/invite-user` and `supabase/functions/manage-user`, and verify `vercel.json` CSP matches `VITE_SUPABASE_URL`.
 3. In Project Settings → API, copy the project URL and publishable key into a local `.env` file using `.env.example` as the template.
 4. Configure Auth email/password sign-in and invite the first Director user.
 5. Have a trusted project administrator assign the Director's `profiles.system_role = 'director'`. Do not let users assign their own roles.
