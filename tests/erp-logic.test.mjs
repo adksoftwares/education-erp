@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatCurrency, buildMonthlySeries, computeDirectorStats } from '../src/utils/format.js';
+import { formatCurrency, buildMonthlySeries, computeDirectorStats, todayISO } from '../src/utils/format.js';
 import { parseCsvText, normalizeCsvRole, matchBranchOption } from '../src/utils/csv.js';
 import { getAllowedPages, ROLE_PAGES } from '../src/config/navigation.js';
 import { MODULES, PAGE_ACTIONS, getManagedBranches, getFinanceBranches, buildRecordsFilter } from '../src/modules/moduleConfig.js';
@@ -203,4 +203,9 @@ test('All PAGE_ACTIONS and FORM_DEFS resolve cleanly with working field builders
   await assert.rejects(() => FORM_DEFS['Teacher Payroll'].submitData({ branch_id: 'b-gsis', teacher_id: 't-1', period_start: '2026-12-10', period_end: '2026-12-01' }, sampleCtx), /on or after period start/i);
   await assert.rejects(() => FORM_DEFS['Reset Password'].updateData({ password: 'short', confirm_password: 'short' }, sampleCtx, { user_id: 'u-2', branch_id: 'b-gsis' }), /at least 10 characters/i);
   await assert.rejects(() => FORM_DEFS['Reset Password'].updateData({ password: 'ValidPassword123', confirm_password: 'DifferentPassword123' }, sampleCtx, { user_id: 'u-2', branch_id: 'b-gsis' }), /do not match/i);
+});
+
+
+test('Sri Lanka business date uses Asia/Colombo rather than UTC date', () => {
+  assert.equal(todayISO(new Date('2026-12-28T20:00:00.000Z')), '2026-12-29');
 });
