@@ -110,3 +110,12 @@ test('vercel.json Content Security Policy pins HTTPS/WSS Supabase origins and ma
     assert.ok(cspHeader.value.includes(host), `vercel.json CSP must include configured Supabase host ${host}`);
   }
 });
+
+
+test('Student and parent RLS access requires an active branch membership', () => {
+  const migration = fs.readFileSync(path.join(MIGRATIONS_DIR, '20261229130000_revoke_inactive_family_access.sql'), 'utf8');
+  assert.match(migration, /m\.role = 'student'[\s\S]*m\.is_active/i);
+  assert.match(migration, /m\.role = 'parent'[\s\S]*m\.is_active/i);
+  assert.match(migration, /or private\.is_linked_student\(student_id\)/i);
+  assert.match(migration, /drop policy if exists "family and branch managers view parent links"/i);
+});
