@@ -36,8 +36,12 @@ export function formatRole(role) {
   return String(role || '—').replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
-export function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+export function todayISO(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(now);
+  const date = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${date.year}-${date.month}-${date.day}`;
 }
 
 export function buildMonthlySeries(payments, branches, monthsCount, now = new Date()) {
