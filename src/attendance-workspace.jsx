@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, ClipboardCheck, RefreshCw, Users } from 'lucide-react';
 import { getBranches, listRecords, insertRecord } from './supabase.js';
+import { todayISO } from './utils/format.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayISO;
 
 export function AttendanceWorkspace({ branch, session, profile }) {
   const [branches, setBranches] = useState([]);
