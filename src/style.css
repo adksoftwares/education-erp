@@ -71,6 +71,11 @@ input,select,textarea{min-height:40px}
 .login-form label:not(.remember){display:block;margin:14px 0 7px}
 .login-form input{min-height:44px}
 @media(max-width:760px){
+.main-area,.content,.panel,.table-panel{min-width:0;max-width:100%}
+.topbar .top-left{min-width:0;flex:1}
+.breadcrumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.welcome-strip{flex-wrap:wrap}
+.welcome-strip .live-status{margin-left:0}
 .sidebar{box-shadow:18px 0 45px #0e1e3530;padding-top:max(20px,env(safe-area-inset-top))}
 .content{padding-bottom:max(24px,env(safe-area-inset-bottom))}
 .topbar{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}

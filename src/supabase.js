@@ -1,5 +1,5 @@
-const URL=import.meta.env.VITE_SUPABASE_URL;
-const KEY=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const URL=import.meta.env?.VITE_SUPABASE_URL;
+const KEY=import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY;
 const SESSION_KEY='education-erp-auth-session';
 const PROFILE_CACHE_KEY='education-erp-profile-cache';
 export function hasSavedSession(){return Boolean(localStorage.getItem(SESSION_KEY)||window.location.hash.includes('access_token='));}

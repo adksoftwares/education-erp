@@ -2,25 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Bell, CalendarDays, CheckCircle2, Clock3, Download, FileSpreadsheet, Pencil, Plus, RefreshCw, Save, Search, Sparkles, Trash2, Users, X } from 'lucide-react';
 import { getBranches, insertRecord, listRecords, rpc, updateRecord } from './supabase.js';
 import { exportRowsCsv, exportRowsPdf } from './reports.jsx';
+import {
+  DAYS, HOURS, pad, slotKey, localIso, timeLabel, startOfWeek, addDays, getWeekday,
+  mergeConsecutiveBlocks, entrySlot, planTimetableSchedule, findEditBlockConflict
+} from './utils/timetableScheduler.js';
 import './timetable.css';
-
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const HOURS = Array.from({ length: 9 }, (_, i) => 9 + i);
-const pad = n => String(n).padStart(2, '0');
-const slotKey = (day, hour) => day + ':' + pad(hour) + ':00';
-const localIso = (date, hour) => date + 'T' + pad(hour) + ':00:00+05:30';
-const timeLabel = hour => pad(hour) + ':00 – ' + pad(hour + 1) + ':00';
-const startOfWeek = value => {
-  const d = new Date(value + 'T12:00:00');
-  d.setDate(d.getDate() - d.getDay());
-  return d.toISOString().slice(0, 10);
-};
-const addDays = (date, days) => {
-  const d = new Date(date + 'T12:00:00');
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-};
-const getWeekday = date => new Date(date + 'T12:00:00').getDay();
 
 function createEmptyRequest() {
   return { id: crypto.randomUUID(), class_id: '', teacher_id: '', subject: '', customSubject: false, sessions: '2', hours: '1', classroom: '' };
@@ -28,50 +14,6 @@ function createEmptyRequest() {
 
 function makeRequests() {
   return [createEmptyRequest()];
-}
-
-function mergeConsecutiveBlocks(items, getSlot) {
-  const sorted = [...items].sort((a, b) => {
-    const sa = getSlot(a);
-    const sb = getSlot(b);
-    return (sa.day - sb.day) || (sa.hour - sb.hour);
-  });
-  const merged = [];
-  for (const item of sorted) {
-    const { day, hour } = getSlot(item);
-    const prev = merged[merged.length - 1];
-    if (
-      prev &&
-      prev.day === day &&
-      prev.endHour === hour &&
-      prev.class_id === item.class_id &&
-      prev.teacher_id === item.teacher_id &&
-      prev.subject === item.subject &&
-      (prev.classroom || '') === (item.classroom || '')
-    ) {
-      prev.endHour = hour + 1;
-      prev.items.push(item);
-    } else {
-      merged.push({ ...item, day, startHour: hour, endHour: hour + 1, items: [item] });
-    }
-  }
-  return merged;
-}
-
-function entrySlot(entry) {
-  if (entry.recurrence_day_of_week != null && entry.recurrence_start_time) {
-    return {
-      day: Number(entry.recurrence_day_of_week),
-      hour: Number(String(entry.recurrence_start_time).slice(0, 2))
-    };
-  }
-  const date = new Date(entry.starts_at);
-  const localDate = date.toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' });
-  const day = entry.recurrence_day_of_week == null ? getWeekday(localDate) : Number(entry.recurrence_day_of_week);
-  const hour = entry.recurrence_start_time
-    ? Number(String(entry.recurrence_start_time).slice(0, 2))
-    : Number(date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', hour12: false }));
-  return { day, hour };
 }
 
 export function TimetableWorkspace({ branch, session, profile }) {
@@ -325,69 +267,17 @@ export function TimetableWorkspace({ branch, session, profile }) {
 
   const generatePreview = () => {
     setError(''); setNotice('');
-    if (!branchId) return setError('Select an institution.');
-    const invalid = requests.find(r => !r.class_id || !r.teacher_id || !r.subject.trim() || Number(r.sessions) < 1 || Number(r.sessions) > 7 || Number(r.hours || 1) < 1 || Number(r.hours || 1) > 4);
-    if (invalid) return setError('Every lesson row needs a batch, subject, teacher, 1–7 sessions per week and 1–4 hours per class.');
-    const planned = [];
-    const existingSlotKey = e => {
-      const { day, hour } = entrySlot(e);
-      return day + ':' + pad(hour);
-    };
-    const teacherBusy = new Set(activeAllocatedEntries.map(e => e.teacher_id + ':' + existingSlotKey(e)));
-    const classBusy = new Set(activeAllocatedEntries.map(e => e.class_id + ':' + existingSlotKey(e)));
-    const roomBusy = new Set(activeAllocatedEntries.filter(e => e.classroom).map(e => e.classroom.trim().toLowerCase() + ':' + existingSlotKey(e)));
-    for (const request of requests) {
-      const sessions = Number(request.sessions);
-      const hours = Number(request.hours) || 1;
-      const room = request.classroom.trim();
-      const roomLower = room.toLowerCase();
-      let count = 0;
-      const usedDays = new Set();
-      for (let day = 0; day < 7; day++) {
-        if (count >= sessions) break;
-        if (usedDays.has(day)) continue;
-        for (let startHour = 9; startHour <= 18 - hours; startHour++) {
-          let fits = true;
-          for (let offset = 0; offset < hours; offset++) {
-            const h = startHour + offset;
-            const availKey = request.teacher_id + ':' + slotKey(day, h);
-            const busyKey = day + ':' + pad(h);
-            if (
-              !availableByTeacher.get(availKey) ||
-              teacherBusy.has(request.teacher_id + ':' + busyKey) ||
-              classBusy.has(request.class_id + ':' + busyKey) ||
-              (room && roomBusy.has(roomLower + ':' + busyKey))
-            ) {
-              fits = false;
-              break;
-            }
-          }
-          if (!fits) continue;
-          const date = addDays(week, day);
-          for (let offset = 0; offset < hours; offset++) {
-            const h = startHour + offset;
-            const busyKey = day + ':' + pad(h);
-            planned.push({
-              branch_id: branchId, class_id: request.class_id, teacher_id: request.teacher_id,
-              subject: request.subject.trim(), classroom: room || null,
-              starts_at: localIso(date, h), ends_at: localIso(date, h + 1), status: 'published',
-              recurrence_day_of_week: day, recurrence_start_time: pad(h) + ':00:00', recurrence_end_time: pad(h + 1) + ':00:00',
-              effective_from: week, effective_until: null
-            });
-            teacherBusy.add(request.teacher_id + ':' + busyKey);
-            classBusy.add(request.class_id + ':' + busyKey);
-            if (room) roomBusy.add(roomLower + ':' + busyKey);
-          }
-          usedDays.add(day);
-          count++;
-          break;
-        }
-      }
-      if (count < sessions) return setError('Not enough ' + hours + '-hour consecutive free slots for ' + request.subject + ' / ' + className(request.class_id) + '. Found ' + count + ' of ' + sessions + '. Update teacher availability or reduce hours/sessions.');
-    }
-    setPreview(planned);
-    const totalSessions = requests.reduce((sum, r) => sum + Number(r.sessions), 0);
-    setNotice(totalSessions + ' timetable sessions (' + planned.length + ' hourly slots) generated. Review the preview and publish when ready.');
+    const result = planTimetableSchedule({
+      branchId,
+      week,
+      requests,
+      activeAllocatedEntries,
+      availableByTeacher,
+      className
+    });
+    if (result.error) return setError(result.error);
+    setPreview(result.entries);
+    setNotice(result.totalSessions + ' timetable sessions (' + result.entries.length + ' hourly slots) generated. Review the preview and publish when ready.');
   };
 
   const publishPreview = async () => {
@@ -444,24 +334,20 @@ export function TimetableWorkspace({ branch, session, profile }) {
     if (hours < 1 || hours > 4 || startHour < 9 || startHour + hours > 18) {
       return setError('Class timing must fit within 09:00–18:00 (1–4 hours).');
     }
-    const editingIds = new Set((block.items || [block]).map(x => x.id));
-    const roomLower = roomTrimmed.toLowerCase();
-    const otherActive = entries.filter(e => e.status === 'published' && !editingIds.has(e.id));
-    for (let offset = 0; offset < hours; offset++) {
-      const h = startHour + offset;
-      const conflict = otherActive.find(e => {
-        const s = slotFor(e);
-        return s.day === day && s.hour === h && (
-          e.teacher_id === editState.teacher_id ||
-          e.class_id === editState.class_id ||
-          (roomLower && e.classroom && e.classroom.trim().toLowerCase() === roomLower)
-        );
-      });
-      if (conflict) {
-        if (conflict.teacher_id === editState.teacher_id) return setError(teacherName(editState.teacher_id) + ' already has another class at ' + pad(h) + ':00 on ' + DAYS[day] + '.');
-        if (conflict.class_id === editState.class_id) return setError(className(editState.class_id) + ' already has another class at ' + pad(h) + ':00 on ' + DAYS[day] + '.');
-        return setError('Room ' + roomTrimmed + ' is already booked at ' + pad(h) + ':00 on ' + DAYS[day] + '.');
-      }
+    const conflict = findEditBlockConflict({
+      block,
+      entries,
+      classId: editState.class_id,
+      teacherId: editState.teacher_id,
+      classroom: roomTrimmed,
+      day,
+      startHour,
+      hours
+    });
+    if (conflict) {
+      if (conflict.kind === 'teacher') return setError(teacherName(editState.teacher_id) + ' already has another class at ' + pad(conflict.hour) + ':00 on ' + DAYS[day] + '.');
+      if (conflict.kind === 'class') return setError(className(editState.class_id) + ' already has another class at ' + pad(conflict.hour) + ':00 on ' + DAYS[day] + '.');
+      return setError('Room ' + roomTrimmed + ' is already booked at ' + pad(conflict.hour) + ':00 on ' + DAYS[day] + '.');
     }
 
     setSaving(true); setError(''); setNotice('');
