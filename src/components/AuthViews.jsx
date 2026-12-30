@@ -1,5 +1,5 @@
-import React from 'react';
-import { ShieldCheck, ChevronRight, CheckCircle2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ShieldCheck, ChevronRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 
 export function PasswordSetupView({
   newPassword,
@@ -11,6 +11,8 @@ export function PasswordSetupView({
   onSubmit,
   onSignOut
 }) {
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   return (
     <div className="login-wrap">
       <div className="login-art">
@@ -33,9 +35,19 @@ export function PasswordSetupView({
           <h2>Create your password</h2>
           <p className="muted">Choose a personal password (at least 10 characters) before entering your workspace.</p>
           <label>New password</label>
-          <input type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 10 characters" />
+          <div className="password-field-wrap">
+            <input type={showNew ? 'text' : 'password'} autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="At least 10 characters" />
+            <button type="button" className="password-toggle-btn" aria-label={showNew ? 'Hide password' : 'Show password'} onClick={() => setShowNew(v => !v)}>
+              {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
           <label>Confirm password</label>
-          <input type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Enter your password again" />
+          <div className="password-field-wrap">
+            <input type={showConfirm ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Enter your password again" />
+            <button type="button" className="password-toggle-btn" aria-label={showConfirm ? 'Hide password' : 'Show password'} onClick={() => setShowConfirm(v => !v)}>
+              {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
           <button type="submit" className="primary full" disabled={authBusy || newPassword.length < 10 || !confirmPassword}>
             {authBusy ? 'Saving password…' : 'Save personal password'} <ChevronRight size={17} />
           </button>
@@ -68,6 +80,7 @@ export function LoginView({
   onSignIn,
   onRequestReset
 }) {
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <div className="login-wrap">
       <div className="login-art">
@@ -112,7 +125,12 @@ export function LoginView({
             <label htmlFor="login-email">Email address</label>
             <input id="login-email" ref={emailInputRef} type="email" autoComplete="username" inputMode="email" required enterKeyHint="next" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your email" />
             <label htmlFor="login-password">Password</label>
-            <input id="login-password" ref={passwordInputRef} type="password" required autoComplete="current-password" enterKeyHint="go" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
+            <div className="password-field-wrap">
+              <input id="login-password" ref={passwordInputRef} type={showPassword ? 'text' : 'password'} required autoComplete="current-password" enterKeyHint="go" value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" />
+              <button type="button" className="password-toggle-btn" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(v => !v)}>
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
             <div className="login-row">
               <span className="session-note">Secure session · Sign out on shared devices</span>
               <a href="#forgot" onClick={e => { e.preventDefault(); setForgotMode(true); setAuthError(''); setAuthNotice(''); }}>Forgot password?</a>

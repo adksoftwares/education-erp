@@ -3,7 +3,7 @@ import { AppErrorBoundary } from './app-error-boundary.jsx';
 import { createRoot } from 'react-dom/client';
 import {
   Bell, Settings, Menu, X, ChevronDown, ChevronRight, MoreHorizontal,
-  Building2, AlertCircle, CalendarDays, LogOut, RefreshCw
+  Building2, AlertCircle, CalendarDays, LogOut, RefreshCw, Search, CheckCircle2
 } from 'lucide-react';
 import './style.css';
 import { ManagementWorkspace } from './management.jsx';
@@ -14,7 +14,7 @@ import { LoginView, PasswordSetupView } from './components/AuthViews.jsx';
 import { DirectorDashboard } from './components/DirectorDashboard.jsx';
 import {
   signIn, restoreSession, signOut, getWorkspaceProfile,
-  setAccountPassword, requestPasswordReset, getBranches, listRecords, hasSavedSession, getCachedWorkspace
+  setAccountPassword, requestPasswordReset, getBranches, listRecords, updateRecord, hasSavedSession, getCachedWorkspace
 } from './supabase.js';
 
 const PAGE_STORAGE_KEY = 'education-erp-active-page';
@@ -58,9 +58,14 @@ function App() {
   const [chartRange, setChartRange] = useState('6');
   const [refreshKey, setRefreshKey] = useState(0);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const emailInputRef = useRef(null);
   const passwordInputRef = useRef(null);
   const userMenuRef = useRef(null);
+  const notifRef = useRef(null);
+  const searchRef = useRef(null);
+  const topSearchInputRef = useRef(null);
   const [dashboardError, setDashboardError] = useState('');
   const [dashData, setDashData] = useState({
     branches: [],
@@ -135,7 +140,7 @@ function App() {
     setDashboardError('');
     try {
       if (roleKey !== 'director') {
-        const notifications = await listRecords('notifications', session, { select: 'id,read_at', limit: 100 });
+        const notifications = await listRecords('notifications', session, { select: 'id,title,body,read_at,created_at', order: 'created_at.desc', limit: 40 });
         setDashData(prev => ({ ...prev, notifications }));
         return;
       }
@@ -148,7 +153,7 @@ function App() {
         listRecords('attendance_correction_requests', session, { select: 'id,branch_id,status,created_at', limit: 200 }),
         listRecords('approval_requests', session, { select: 'id,branch_id,request_type,status,created_at', limit: 200 }),
         listRecords('audit_logs', session, { select: 'id,branch_id,action,table_name,record_id,created_at', order: 'created_at.desc', limit: 6 }),
-        listRecords('notifications', session, { select: 'id,read_at', limit: 100 })
+        listRecords('notifications', session, { select: 'id,title,body,read_at,created_at', order: 'created_at.desc', limit: 40 })
       ]);
       setDashData({ branches, students, teachers, payments, feeAccounts, corrections, approvals, auditLogs, notifications });
     } catch (error) {
@@ -159,10 +164,22 @@ function App() {
   const refreshNotifications = useCallback(async () => {
     if (!session || passwordSetup) return;
     try {
-      const notifications = await listRecords('notifications', session, { select: 'id,read_at', limit: 100 });
+      const notifications = await listRecords('notifications', session, { select: 'id,title,body,read_at,created_at', order: 'created_at.desc', limit: 40 });
       setDashData(prev => ({ ...prev, notifications }));
     } catch { /* ignore notification poll failures */ }
   }, [session, passwordSetup]);
+
+  const markNotificationRead = async id => {
+    if (!session || !id) return;
+    const nowIso = new Date().toISOString();
+    setDashData(prev => ({
+      ...prev,
+      notifications: prev.notifications.map(n => (n.id === id ? { ...n, read_at: n.read_at || nowIso } : n))
+    }));
+    try {
+      await updateRecord('notifications', { id: `eq.${id}` }, { read_at: nowIso }, session);
+    } catch { /* ignore if read-only */ }
+  };
 
   useEffect(() => {
     if (page === 'Dashboard') loadDashboard();
@@ -368,15 +385,31 @@ function App() {
     () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }),
     []
   );
-  const go = p => { setPage(p); setMenu(false); setUserMenuOpen(false); };
+  const go = p => { setPage(p); setMenu(false); setUserMenuOpen(false); setNotifOpen(false); setSearchOpen(false); };
+
+  const quickJumpMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const results = [];
+    NAV.forEach(group => {
+      group.items.forEach(([name, Icon]) => {
+        if (allowedPages.includes(name) && name.toLowerCase().includes(q)) {
+          results.push({ name, Icon, group: group.group });
+        }
+      });
+    });
+    return results.slice(0, 6);
+  }, [query, allowedPages]);
 
   useEffect(() => {
-    if (!userMenuOpen) return;
+    if (!userMenuOpen && !notifOpen && !searchOpen) return;
     const onPointer = e => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
+      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
+      if (searchRef.current && !searchRef.current.contains(e.target)) setSearchOpen(false);
     };
     const onKey = e => {
-      if (e.key === 'Escape') setUserMenuOpen(false);
+      if (e.key === 'Escape') { setUserMenuOpen(false); setNotifOpen(false); setSearchOpen(false); }
     };
     document.addEventListener('mousedown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -384,7 +417,21 @@ function App() {
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [userMenuOpen]);
+  }, [userMenuOpen, notifOpen, searchOpen]);
+
+  useEffect(() => {
+    if (showLogin || passwordSetup || booting) return;
+    const onSlash = e => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      e.preventDefault();
+      topSearchInputRef.current?.focus();
+      setSearchOpen(true);
+    };
+    window.addEventListener('keydown', onSlash);
+    return () => window.removeEventListener('keydown', onSlash);
+  }, [showLogin, passwordSetup, booting]);
 
   if (passwordSetup) {
     return (
@@ -474,10 +521,91 @@ function App() {
             <div className="breadcrumb">Workspace <ChevronRight size={14} /> <b>{page}</b></div>
           </div>
           <div className="top-actions">
+            <div className="topbar-search" ref={searchRef}>
+              <Search size={15} />
+              <input
+                ref={topSearchInputRef}
+                type="search"
+                aria-label="Search modules or filter records"
+                placeholder="Search modules or records…"
+                value={query}
+                onFocus={() => setSearchOpen(true)}
+                onChange={e => { setQuery(e.target.value); setSearchOpen(true); }}
+              />
+              {query && (
+                <button type="button" className="topbar-search-clear" aria-label="Clear search" onClick={() => setQuery('')}>
+                  <X size={13} />
+                </button>
+              )}
+              {searchOpen && quickJumpMatches.length > 0 && (
+                <div className="topbar-search-menu" role="listbox" aria-label="Quick module jump">
+                  <div className="topbar-search-head">Quick jump</div>
+                  {quickJumpMatches.map(({ name, Icon, group }) => (
+                    <button
+                      type="button"
+                      key={name}
+                      className="topbar-search-item"
+                      onClick={() => { go(name); setQuery(''); }}
+                    >
+                      <Icon size={15} />
+                      <span>{name}</span>
+                      <small>{group}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="top-date"><CalendarDays size={15} /> {todayLabel}</div>
-            <button className="icon-btn notification-btn" type="button" aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`} onClick={() => go('Notifications')}>
-              <Bell size={18} />{unreadNotifications > 0 && <i />}
-            </button>
+            <div className="notif-wrap" ref={notifRef}>
+              <button
+                className="icon-btn notification-btn"
+                type="button"
+                aria-expanded={notifOpen}
+                aria-haspopup="menu"
+                aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`}
+                onClick={() => { setNotifOpen(o => !o); setUserMenuOpen(false); }}
+              >
+                <Bell size={18} />{unreadNotifications > 0 && <i />}
+              </button>
+              {notifOpen && (
+                <div className="notif-popover" role="dialog" aria-label="Recent notifications">
+                  <div className="notif-popover-head">
+                    <b>Notifications</b>
+                    <span className={`status ${unreadNotifications > 0 ? 'pending' : 'active'}`}>
+                      {unreadNotifications > 0 ? `${unreadNotifications} unread` : 'All read'}
+                    </span>
+                  </div>
+                  <div className="notif-popover-list">
+                    {dashData.notifications.slice(0, 8).map(n => (
+                      <div className={`notif-item ${n.read_at ? '' : 'unread'}`} key={n.id}>
+                        <span className={`notif-dot ${n.read_at ? 'read' : ''}`} aria-hidden="true" />
+                        <div className="notif-copy">
+                          <b>{n.title || 'Notification'}</b>
+                          {n.body && <p>{n.body}</p>}
+                          <small>{formatTimeAgo(n.created_at)}</small>
+                        </div>
+                        {!n.read_at && (
+                          <button
+                            type="button"
+                            className="notif-mark-btn"
+                            title="Mark as read"
+                            onClick={() => markNotificationRead(n.id)}
+                          >
+                            <CheckCircle2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {!dashData.notifications.length && (
+                      <div className="notif-empty">No notifications yet.</div>
+                    )}
+                  </div>
+                  <button type="button" className="secondary full small" onClick={() => go('Notifications')}>
+                    Open notifications center
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="top-user-wrap" ref={userMenuRef}>
               <button
                 type="button"

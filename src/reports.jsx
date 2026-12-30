@@ -2,10 +2,43 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
-  FileSpreadsheet, FileText, Download, RefreshCw, ShieldCheck,
-  CheckCircle2, AlertCircle, X, Eye, SlidersHorizontal
+  FileSpreadsheet, FileText, Download, ShieldCheck,
+  CheckCircle2, AlertCircle, X, Eye, SlidersHorizontal, BarChart3
 } from 'lucide-react';
 import { getBranches, listRecords } from './supabase.js';
+
+function buildReportChartBars(columns = [], rows = []) {
+  if (!rows.length || !columns.length) return null;
+  let bestColIdx = -1;
+  let bestCounts = null;
+  for (let ci = columns.length - 1; ci >= 0; ci -= 1) {
+    const header = String(columns[ci] || '').toLowerCase();
+    if (/id|date|time|notes|email|phone|receipt/.test(header)) continue;
+    const map = new Map();
+    rows.forEach(r => {
+      const val = String(r[ci] ?? '—').trim() || '—';
+      if (val === '—' || /^Rs\./.test(val)) return;
+      map.set(val, (map.get(val) || 0) + 1);
+    });
+    if (map.size >= 1 && map.size <= 10) {
+      bestColIdx = ci;
+      bestCounts = map;
+      if (/status|method|branch|type|role|action/.test(header)) break;
+    }
+  }
+  if (!bestCounts || !bestCounts.size) return null;
+  const sorted = [...bestCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const max = sorted[0]?.[1] || 1;
+  return {
+    dimension: columns[bestColIdx],
+    items: sorted.map(([label, count]) => ({
+      label,
+      count,
+      pct: Math.max(8, Math.round((count / max) * 100)),
+      share: Math.round((count / rows.length) * 100)
+    }))
+  };
+}
 
 function formatDate(value) {
   if (!value) return '—';
@@ -966,6 +999,30 @@ export function ReportsCenter({ branch, session, profile }) {
             </div>
           )}
 
+          {(() => {
+            const chartInfo = buildReportChartBars(preview.columns, preview.rows);
+            if (!chartInfo) return null;
+            return (
+              <div className="report-visual-chart">
+                <div className="report-visual-head">
+                  <b><BarChart3 size={15} /> Visual breakdown by {chartInfo.dimension}</b>
+                  <small>{preview.rows.length} records analyzed</small>
+                </div>
+                <div className="report-bars">
+                  {chartInfo.items.map((item, idx) => (
+                    <div className="report-bar-row" key={item.label}>
+                      <span className="report-bar-label">{item.label}</span>
+                      <div className="report-bar-track" aria-hidden="true">
+                        <i className={`tone-${idx % 4}`} style={{ width: `${item.pct}%` }} />
+                      </div>
+                      <b className="report-bar-val">{item.count} ({item.share}%)</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="table-scroll">
             <table>
               <thead>
@@ -996,6 +1053,35 @@ export function ReportsCenter({ branch, session, profile }) {
           </div>
         </section>
       )}
+
+      <section className="panel compact">
+        <div className="panel-head">
+          <div>
+            <h3>Report coverage overview</h3>
+            <p>Distribution of permitted PDF & CSV report templates across modules</p>
+          </div>
+          <BarChart3 size={17} />
+        </div>
+        <div className="report-bars">
+          {Object.entries(
+            availableReports.reduce((acc, r) => {
+              acc[r.category] = (acc[r.category] || 0) + 1;
+              return acc;
+            }, {})
+          ).map(([cat, count], idx) => {
+            const pct = Math.max(12, Math.round((count / Math.max(1, availableReports.length)) * 100));
+            return (
+              <div className="report-bar-row" key={cat}>
+                <span className="report-bar-label">{cat}</span>
+                <div className="report-bar-track" aria-hidden="true">
+                  <i className={`tone-${idx % 4}`} style={{ width: `${pct}%` }} />
+                </div>
+                <b className="report-bar-val">{count} {count === 1 ? 'report' : 'reports'}</b>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <section className="panel compact">
         <div className="panel-head">

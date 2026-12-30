@@ -41,6 +41,12 @@ export function DirectorDashboard({
         </div>
         <span className="live-status"><i /> LIVE DATABASE</span>
       </div>
+      <div className="quick-action-bar" role="navigation" aria-label="Dashboard quick actions">
+        <button type="button" className="quick-action-pill" onClick={() => go('Timetable')}><ClipboardCheck size={14} /> Weekly timetable</button>
+        <button type="button" className="quick-action-pill" onClick={() => go('Attendance')}><CheckCircle2 size={14} /> Attendance register</button>
+        <button type="button" className="quick-action-pill" onClick={() => go('Fees & Payments')}><Wallet size={14} /> Fees & payments</button>
+        <button type="button" className="quick-action-pill" onClick={() => go('Approvals')}><AlertCircle size={14} /> Pending approvals ({pendingCounts.total})</button>
+      </div>
       <div className="stats-grid">
         <Stat title="Total students" value={stats.totalStudents.toLocaleString()} change={`${stats.activeStudents} active`} trend="up" note="in database" icon={GraduationCap} tone="blue" />
         <Stat title="Teaching staff" value={stats.totalTeachers.toLocaleString()} change={`${stats.activeTeachers} active`} trend="up" note="in database" icon={Users} tone="purple" />

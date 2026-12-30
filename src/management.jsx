@@ -11,7 +11,7 @@ import { exportRowsCsv, exportRowsPdf, ReportsCenter } from './reports.jsx';
 import { TimetableWorkspace } from './timetable-workspace.jsx';
 import { CourseModulesWorkspace } from './course-modules.jsx';
 import { AttendanceWorkspace } from './attendance-workspace.jsx';
-import { formatDateTime, formatRole, todayISO } from './utils/format.js';
+import { formatDateTime, formatRole, formatCurrency, todayISO } from './utils/format.js';
 import {
   MODULES, COLUMNS, PAGE_ACTIONS, EMPTY_LOOKUPS, LOOKUP_SPECS, PAGE_LOOKUPS, FORM_LOOKUPS,
   buildRecordsFilter, mapRows, recordKey
@@ -20,6 +20,7 @@ import { FORM_DEFS } from './modules/formDefs.js';
 import { DocumentsWorkspace, StaticSystemPage } from './modules/DocumentsWorkspace.jsx';
 import { UserCsvImportPanel } from './modules/UserCsvImportPanel.jsx';
 import { DynamicCreateForm } from './modules/DynamicCreateForm.jsx';
+import { RecordProfileModal } from './modules/RecordProfileModal.jsx';
 
 const tableViewCache = new Map();
 
@@ -84,6 +85,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const [formError, setFormError] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [pageIndex, setPageIndex] = useState(0);
+  const [profileModal, setProfileModal] = useState(null);
   const [notice, setNotice] = useState(null);
   const PAGE_SIZE = 20;
 
@@ -202,6 +204,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     setFormError('');
     setActiveFormKey('');
     setShowUserImport(false);
+    setProfileModal(null);
     setStatusFilter('all');
     setPageIndex(0);
     const viewKey = `${userId}:${branch}:${page}`;
@@ -339,8 +342,10 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       actions.push({ label: 'Delete account', tone: 'reject', accountAction: 'delete' });
       return actions;
     }
+    if (page === 'Students') actions.push({ label: 'Profile', tone: '', profileMode: 'student' });
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
     if (page === 'Students' && ctx.isDirector && raw.user_id) actions.push({ label: 'Edit account', tone: '', form: 'Edit Account' });
+    if (page === 'Teachers') actions.push({ label: 'Profile', tone: '', profileMode: 'teacher' });
     if (page === 'Teachers' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Teachers' });
     if (page === 'Teachers' && ctx.isDirector && raw.user_id) actions.push({ label: 'Edit account', tone: '', form: 'Edit Account' });
     if (page === 'Courses & Divisions' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Courses & Divisions' });
@@ -458,6 +463,10 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       setNotice({ tone: 'success', text: `Receipt ${raw.receipt_number} exported as PDF.` });
       return;
     }
+    if (act.profileMode) {
+      setProfileModal({ mode: act.profileMode, record: raw });
+      return;
+    }
     if (act.form) {
       toggleForm(act.form, raw);
       return;
@@ -480,6 +489,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       tableViewCache.clear();
       await load(true);
       onDataChange?.();
+      if (page === 'Notifications') window.dispatchEvent(new Event('erp-notifications-refresh'));
       setNotice({ tone: 'success', text: act.msg });
     } catch (e) {
       setNotice({ tone: 'warn', text: e.message || 'Unable to update record.' });
@@ -589,6 +599,32 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
           onComplete={async () => { tableViewCache.clear(); await load(true); onDataChange?.(); }}
         />
       )}
+
+      {profileModal && (
+        <RecordProfileModal
+          mode={profileModal.mode}
+          record={profileModal.record}
+          ctx={ctx}
+          onClose={() => setProfileModal(null)}
+          onNavigate={go}
+          onEdit={rec => toggleForm(profileModal.mode === 'student' ? 'Students' : 'Teachers', rec)}
+        />
+      )}
+
+      {(page === 'Fees & Payments' || page === 'Financial Reports') && rawRecords.length > 0 && (() => {
+        const collected = rawRecords.filter(r => !r.reversal_of && r.receipt_number).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const reversals = rawRecords.filter(r => Boolean(r.reversal_of)).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const net = collected - reversals;
+        const billed = (lookups.feeAccounts || []).reduce((s, f) => s + (Number(f.amount_due) || 0), 0);
+        return (
+          <div className="erp-finance-strip">
+            <div className="erp-finance-card"><span>Gross receipts</span><b>{formatCurrency(collected)}</b></div>
+            <div className="erp-finance-card"><span>Reversals</span><b>{formatCurrency(reversals)}</b></div>
+            <div className="erp-finance-card accent"><span>Net collection</span><b>{formatCurrency(net)}</b></div>
+            {billed > 0 && <div className="erp-finance-card"><span>Fee accounts billed</span><b>{formatCurrency(billed)}</b></div>}
+          </div>
+        );
+      })()}
 
       {activeFormKey && FORM_DEFS[activeFormKey] && (
         <DynamicCreateForm

@@ -48,40 +48,47 @@ export function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmi
             </div>
           )}
           <div className="management-form">
-            {fields.map(f => (
-              <label key={f.name}>
-                <span>
-                  {f.label}
-                  {f.required && <span className="erp-req" aria-hidden="true">*</span>}
-                </span>
-                {f.type === 'select' ? (
-                  <select
-                    value={values[f.name] ?? ''}
-                    onChange={e => {
-                      const val = e.target.value;
-                      setValues(prev => {
-                        const next = { ...prev, [f.name]: val };
-                        (f.resets || []).forEach(k => { next[k] = ''; });
-                        return next;
-                      });
-                    }}
-                  >
-                    {!f.options.some(([v]) => v === (values[f.name] ?? '')) && <option value="">Select {f.label.toLowerCase()}</option>}
-                    {f.options.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
-                  </select>
-                ) : (
-                  <input
-                    type={f.type || 'text'}
-                    autoComplete={f.autoComplete}
-                    readOnly={Boolean(f.readOnly)}
-                    disabled={Boolean(f.readOnly)}
-                    value={values[f.name] ?? ''}
-                    onChange={e => setValues(prev => ({ ...prev, [f.name]: e.target.value }))}
-                    placeholder={f.placeholder || ''}
-                  />
-                )}
-              </label>
-            ))}
+            {fields.map(f => {
+              const isInvalid = Boolean(errorText && errorText === `${f.label} is required.`);
+              return (
+                <label key={f.name}>
+                  <span>
+                    {f.label}
+                    {f.required && <span className="erp-req" aria-hidden="true">*</span>}
+                  </span>
+                  {f.type === 'select' ? (
+                    <select
+                      className={isInvalid ? 'field-invalid' : undefined}
+                      aria-invalid={isInvalid || undefined}
+                      value={values[f.name] ?? ''}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setValues(prev => {
+                          const next = { ...prev, [f.name]: val };
+                          (f.resets || []).forEach(k => { next[k] = ''; });
+                          return next;
+                        });
+                      }}
+                    >
+                      {!f.options.some(([v]) => v === (values[f.name] ?? '')) && <option value="">Select {f.label.toLowerCase()}</option>}
+                      {f.options.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
+                    </select>
+                  ) : (
+                    <input
+                      className={isInvalid ? 'field-invalid' : undefined}
+                      aria-invalid={isInvalid || undefined}
+                      type={f.type || 'text'}
+                      autoComplete={f.autoComplete}
+                      readOnly={Boolean(f.readOnly)}
+                      disabled={Boolean(f.readOnly)}
+                      value={values[f.name] ?? ''}
+                      onChange={e => setValues(prev => ({ ...prev, [f.name]: e.target.value }))}
+                      placeholder={f.placeholder || ''}
+                    />
+                  )}
+                </label>
+              );
+            })}
           </div>
 
           <div className="erp-modal-actions">
