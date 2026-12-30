@@ -16,6 +16,15 @@ function makeRequests() {
   return [createEmptyRequest()];
 }
 
+function subjectToneClass(label) {
+  const key = String(label || '');
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return `tt-tone-${hash % 6}`;
+}
+
 export function TimetableWorkspace({ branch, session, profile }) {
   const role = profile?.system_role === 'director' ? 'director' : profile?.memberships?.[0]?.role || 'student';
   const isDirector = role === 'director';
@@ -917,13 +926,13 @@ export function TimetableWorkspace({ branch, session, profile }) {
                 return <div className="tt-day-column" key={day}><h4>{day}</h4>{dayEntries.map(e => {
                   const duration = e.endHour - e.startHour;
                   return (
-                    <article className="tt-lesson" key={e.id + '-' + e.startHour}>
+                    <article className={`tt-lesson ${subjectToneClass(e.subject || e.class_id)}`} key={e.id + '-' + e.startHour}>
                       <b>{pad(e.startHour)}:00 – {pad(e.endHour)}:00 · {duration}{duration === 1 ? 'hr' : 'hrs'}</b>
                       <strong>{e.subject}</strong>
                       <span>{className(e.class_id)} · {batchName(e.class_id)}</span>
                       <small>{teacherName(e.teacher_id)}</small>
                       <small>{branchName(e.branch_id)} · {yearLabel(e)}</small>
-                      {e.classroom && <small>Room {e.classroom}</small>}
+                      {e.classroom && <small className="tt-room-badge">Room {e.classroom}</small>}
                       {isManager && (
                         <div className="tt-card-actions">
                           <button type="button" className="tt-btn-edit" onClick={() => openEditModal(e)}><Pencil size={12} /> Edit</button>

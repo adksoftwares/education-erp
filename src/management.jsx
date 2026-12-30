@@ -81,7 +81,11 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const [showUserImport, setShowUserImport] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
   const [formValues, setFormValues] = useState({});
+  const [formError, setFormError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [pageIndex, setPageIndex] = useState(0);
   const [notice, setNotice] = useState(null);
+  const PAGE_SIZE = 20;
 
   const isDirector = profile?.system_role === 'director';
   const memberships = profile?.memberships || [];
@@ -195,8 +199,11 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
 
   useEffect(() => {
     setNotice(null);
+    setFormError('');
     setActiveFormKey('');
     setShowUserImport(false);
+    setStatusFilter('all');
+    setPageIndex(0);
     const viewKey = `${userId}:${branch}:${page}`;
     if (!tableViewCache.has(viewKey)) {
       setRawRecords([]);
@@ -220,6 +227,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
 
   const toggleForm = (key, record = null) => {
     setShowUserImport(false);
+    setFormError('');
     if (activeFormKey === key && !record) {
       setActiveFormKey('');
       setEditingRecord(null);
@@ -256,15 +264,15 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
     setFormValues(initialValues);
     setActiveFormKey(key);
-    if (record) window.scrollTo?.({ top: 0, behavior: 'smooth' });
   };
 
   const handleFormSubmit = async fields => {
     const def = FORM_DEFS[activeFormKey];
     if (!def) return;
+    setFormError('');
     const missing = fields.find(f => f.required && !String(formValues[f.name] ?? '').trim());
     if (missing) {
-      setNotice({ tone: 'warn', text: `${missing.label} is required.` });
+      setFormError(`${missing.label} is required.`);
       return;
     }
     setSaving(true);
@@ -272,6 +280,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       const successText = editingRecord && def.updateData
         ? await def.updateData(formValues, ctx, editingRecord)
         : await def.submitData(formValues, ctx);
+      setFormError('');
       setActiveFormKey('');
       setEditingRecord(null);
       tableViewCache.clear();
@@ -279,18 +288,47 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       onDataChange?.();
       setNotice({ tone: 'success', text: successText });
     } catch (e) {
-      setNotice({ tone: 'warn', text: e.message || 'Unable to save record.' });
+      setFormError(e.message || 'Unable to save record.');
     } finally {
       setSaving(false);
     }
   };
 
   const cols = COLUMNS[page] || COLUMNS['Users & Roles'];
+  const statusOptions = useMemo(() => {
+    const seen = new Set();
+    rows.forEach(cells => {
+      const val = String(cells?.[cells.length - 1] ?? '').trim();
+      if (val && val !== '—') seen.add(val);
+    });
+    return [...seen].sort((a, b) => a.localeCompare(b));
+  }, [rows]);
+
+  useEffect(() => {
+    setPageIndex(0);
+  }, [query, statusFilter]);
+
   const rowEntries = useMemo(
-    () => rows.map((cells, idx) => ({ cells, raw: rawRecords[idx] })).filter(entry => entry.cells.join(' ').toLowerCase().includes((query || '').toLowerCase())),
-    [rows, rawRecords, query]
+    () =>
+      rows
+        .map((cells, idx) => ({ cells, raw: rawRecords[idx] }))
+        .filter(entry => {
+          const matchesQuery = entry.cells.join(' ').toLowerCase().includes((query || '').toLowerCase());
+          const statusVal = String(entry.cells?.[entry.cells.length - 1] ?? '').trim();
+          const matchesStatus = statusFilter === 'all' || statusVal.toLowerCase() === statusFilter.toLowerCase();
+          return matchesQuery && matchesStatus;
+        }),
+    [rows, rawRecords, query, statusFilter]
   );
   const visible = useMemo(() => rowEntries.map(e => e.cells), [rowEntries]);
+  const totalPages = Math.max(1, Math.ceil(rowEntries.length / PAGE_SIZE));
+  const safePageIndex = Math.min(pageIndex, totalPages - 1);
+  const pagedEntries = useMemo(
+    () => rowEntries.slice(safePageIndex * PAGE_SIZE, (safePageIndex + 1) * PAGE_SIZE),
+    [rowEntries, safePageIndex]
+  );
+  const rangeStart = rowEntries.length ? safePageIndex * PAGE_SIZE + 1 : 0;
+  const rangeEnd = Math.min(rowEntries.length, (safePageIndex + 1) * PAGE_SIZE);
 
   const getRowActions = raw => {
     if (!raw?.id) return [];
@@ -559,8 +597,9 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
           setValues={setFormValues}
           ctx={ctx}
           saving={saving}
+          errorText={formError}
           onSubmit={handleFormSubmit}
-          onClose={() => { setActiveFormKey(''); setEditingRecord(null); }}
+          onClose={() => { setActiveFormKey(''); setEditingRecord(null); setFormError(''); }}
           editingRecord={editingRecord}
         />
       )}
@@ -572,6 +611,17 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
             <p>{loading ? 'Loading records…' : `${visible.length} records in this view`}</p>
           </div>
           <div className="table-actions">
+            {statusOptions.length > 1 && (
+              <select
+                className="table-filter-select"
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+              >
+                <option value="all">All statuses</option>
+                {statusOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+              </select>
+            )}
             <div className="search-box">
               <Search size={16} />
               <input
@@ -594,24 +644,30 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
               </tr>
             </thead>
             <tbody>
-              {rowEntries.map((entry, i) => {
+              {pagedEntries.map((entry, i) => {
                 const r = entry.cells;
                 const actions = hasRowActions ? getRowActions(entry.raw) : [];
                 return (
                   <tr key={entry.raw?.id || i}>
-                    {r.map((v, j) => (
-                      <td key={j}>
-                        {j === 0 ? (
-                          <span className="id-cell">{String(v ?? '—')}</span>
-                        ) : j === r.length - 1 ? (
-                          <span className={'status ' + (/pending|inactive|unread|draft|rejected|leave|absent|late/i.test(String(v)) ? 'pending' : 'active')}>
-                            {String(v ?? '—')}
-                          </span>
-                        ) : (
-                          <b>{String(v ?? '—')}</b>
-                        )}
-                      </td>
-                    ))}
+                    {r.map((v, j) => {
+                      const text = String(v ?? '—');
+                      const statusTone = /inactive|rejected|absent|ended|reversal|cancelled|suspended|overdue/i.test(text)
+                        ? 'danger'
+                        : (/pending|unread|draft|leave|late|waiting/i.test(text) ? 'pending' : 'active');
+                      return (
+                        <td key={j}>
+                          {j === 0 ? (
+                            <span className="id-cell">{text}</span>
+                          ) : j === r.length - 1 ? (
+                            <span className={`status ${statusTone}`}>
+                              {text}
+                            </span>
+                          ) : (
+                            <b>{text}</b>
+                          )}
+                        </td>
+                      );
+                    })}
                     {hasRowActions && (
                       <td>
                         <div className="row-actions">
@@ -642,7 +698,30 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
           </table>
         </div>
         <div className="table-bottom">
-          Showing {visible.length} records <span>Records are loaded from the authenticated database.</span>
+          <span>Showing {rangeStart}–{rangeEnd} of {visible.length} records</span>
+          {totalPages > 1 ? (
+            <div className="table-pagination">
+              <button
+                type="button"
+                className="secondary small"
+                disabled={safePageIndex <= 0}
+                onClick={() => setPageIndex(p => Math.max(0, p - 1))}
+              >
+                Previous
+              </button>
+              <span>Page {safePageIndex + 1} of {totalPages}</span>
+              <button
+                type="button"
+                className="secondary small"
+                disabled={safePageIndex >= totalPages - 1}
+                onClick={() => setPageIndex(p => Math.min(totalPages - 1, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          ) : (
+            <span>Records are loaded from the authenticated database.</span>
+          )}
         </div>
       </section>
     </>
