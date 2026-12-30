@@ -93,7 +93,7 @@ export const LOOKUP_SPECS = {
   examinations: ['examinations', { select: 'id,branch_id,name,status', order: 'created_at.desc', limit: 200 }],
   profiles: ['profiles', { select: 'id,full_name,email', order: 'full_name.asc', limit: 500 }],
   branchMemberships: ['branch_memberships', { select: 'id,user_id,branch_id,role,is_active', filters: {}, limit: 1000 }],
-  feeAccounts: ['student_fee_accounts', { select: 'id,branch_id,student_id,description,amount_due', limit: 1000 }]
+  feeAccounts: ['student_fee_accounts', { select: 'id,branch_id,student_id,description,amount_due,due_date', limit: 1000 }]
 };
 
 export const PAGE_LOOKUPS = {

@@ -153,11 +153,23 @@ export function RoleDashboard({ profile, go, branch, session }) {
   );
 
   const feeSummary = useMemo(() => {
+    const todayIso = new Date().toLocaleDateString('en-CA');
     const billed = data.feeAccounts.reduce((s, f) => s + (Number(f.amount_due) || 0), 0);
-    const collected = data.payments.reduce((s, p) => s + (p.reversal_of ? -1 : 1) * (Number(p.amount) || 0), 0);
+    const paidRows = data.payments.filter(p => !p.reversal_of);
+    const reversalRows = data.payments.filter(p => Boolean(p.reversal_of));
+    const grossCollected = paidRows.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const reversalsTotal = reversalRows.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const collected = grossCollected - reversalsTotal;
+    const todayCollected = paidRows.filter(p => todayKey(p.paid_at) === todayIso).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const overdueCount = data.feeAccounts.filter(f => f.due_date && f.due_date < todayIso).length;
+    const pendingCount = Math.max(0, data.feeAccounts.length - overdueCount);
     const rate = billed > 0 ? Math.min(100, Math.max(0, Math.round((collected / billed) * 100))) : 0;
     const outstanding = Math.max(0, billed - collected);
-    return { billed, collected, rate, outstanding };
+    return {
+      billed, collected, grossCollected, reversalsTotal, todayCollected,
+      paidCount: paidRows.length, reversalCount: reversalRows.length,
+      overdueCount, pendingCount, rate, outstanding
+    };
   }, [data.feeAccounts, data.payments]);
 
   return (
@@ -212,8 +224,14 @@ export function RoleDashboard({ profile, go, branch, session }) {
         <div className="lower-grid">
           <section className="panel">
             <div className="panel-head">
-              <div><h3>Collection performance</h3><p>Fee collection ratio across visible accounts</p></div>
+              <div><h3>Daily & collection summary</h3><p>Paid, pending, overdue & net income breakdown</p></div>
               <button className="secondary small" onClick={() => go('Fees & Payments')}>Open fees</button>
+            </div>
+            <div className="erp-profile-kpis" style={{ marginBottom: 14 }}>
+              <div><span>Today’s receipts</span><b>{money(feeSummary.todayCollected)}</b></div>
+              <div><span>Paid receipts</span><b>{feeSummary.paidCount}</b></div>
+              <div><span>Pending accounts</span><b>{feeSummary.pendingCount}</b></div>
+              <div><span>Overdue accounts</span><b>{feeSummary.overdueCount}</b></div>
             </div>
             <div className="erp-progress-block">
               <div className="erp-profile-section-head">
@@ -222,21 +240,34 @@ export function RoleDashboard({ profile, go, branch, session }) {
               </div>
               <div className="erp-progress-track" aria-hidden="true"><i style={{ width: `${feeSummary.rate}%` }} /></div>
             </div>
-            <div className="info-list" style={{ marginTop: 14 }}>
-              <div><span>Total billed</span><b>{money(feeSummary.billed)}</b></div>
-              <div><span>Net collected</span><b>{money(feeSummary.collected)}</b></div>
-              <div><span>Outstanding estimate</span><b>{money(feeSummary.outstanding)}</b></div>
+            <div className="report-bars" style={{ marginTop: 14 }}>
+              {[
+                ['Gross Income', feeSummary.grossCollected, 1],
+                ['Reversals / Deductions', feeSummary.reversalsTotal, 2],
+                ['Outstanding Balance', feeSummary.outstanding, 3]
+              ].map(([label, val, tone]) => {
+                const maxVal = Math.max(1, feeSummary.grossCollected, feeSummary.reversalsTotal, feeSummary.outstanding);
+                return (
+                  <div className="report-bar-row" key={label}>
+                    <span className="report-bar-label">{label}</span>
+                    <div className="report-bar-track" aria-hidden="true">
+                      <i className={`tone-${tone}`} style={{ width: `${val > 0 ? Math.max(10, Math.round((val / maxVal) * 100)) : 0}%` }} />
+                    </div>
+                    <b className="report-bar-val">{money(val)}</b>
+                  </div>
+                );
+              })}
             </div>
             <div style={{ marginTop: 14 }}>
-              <button className="primary small" onClick={() => go('Reports Center')}><FileText size={14} /> Open Financial Reports (PDF/CSV)</button>
+              <button className="primary small" onClick={() => go('Reports Center')}><FileText size={14} /> Open Financial Reports (PDF/Excel)</button>
             </div>
           </section>
           <section className="panel">
             <div className="panel-head">
-              <div><h3>Recent receipts & status</h3><p>Latest visible payment transactions</p></div>
+              <div><h3>Payment history & receipts</h3><p>Latest visible transactions and fee due status</p></div>
             </div>
             <div className="info-list">
-              {data.payments.slice(0, 6).map(p => (
+              {data.payments.slice(0, 5).map(p => (
                 <div key={p.id}>
                   <span>
                     <b>{p.receipt_number || 'Receipt'}</b>
@@ -248,7 +279,19 @@ export function RoleDashboard({ profile, go, branch, session }) {
                   </div>
                 </div>
               ))}
-              {!data.payments.length && <p className="muted">No payment receipts recorded yet.</p>}
+              {data.feeAccounts.slice(0, 3).map(f => {
+                const overdue = f.due_date && f.due_date < new Date().toLocaleDateString('en-CA');
+                return (
+                  <div key={f.id}>
+                    <span><b>{f.description || 'Fee due'}</b><small>Due {formatDate(f.due_date)}</small></span>
+                    <div className="role-row-right">
+                      <span className={`status ${overdue ? 'danger' : 'pending'}`}>{overdue ? 'Overdue' : 'Pending'}</span>
+                      <b>{money(f.amount_due)}</b>
+                    </div>
+                  </div>
+                );
+              })}
+              {!data.payments.length && !data.feeAccounts.length && <p className="muted">No payment receipts recorded yet.</p>}
             </div>
           </section>
         </div>
@@ -285,8 +328,24 @@ export function RoleDashboard({ profile, go, branch, session }) {
               <div><span>Present</span><b>{attendanceSummary.present}</b></div>
               <div><span>Late</span><b>{attendanceSummary.late}</b></div>
               <div><span>Absent</span><b>{attendanceSummary.absent}</b></div>
-              <div><span>Due fees</span><b>{money(feeSummary.billed)}</b></div>
+              <div><span>Fee balance</span><b>{money(feeSummary.billed)}</b></div>
             </div>
+            {data.feeAccounts.length > 0 && (
+              <div className="info-list" style={{ marginTop: 12 }}>
+                {data.feeAccounts.slice(0, 3).map(f => {
+                  const overdue = f.due_date && f.due_date < new Date().toLocaleDateString('en-CA');
+                  return (
+                    <div key={f.id}>
+                      <span><b>{f.description || 'School fee'}</b><small>Due {formatDate(f.due_date)}</small></span>
+                      <div className="role-row-right">
+                        <span className={`status ${overdue ? 'danger' : 'pending'}`}>{overdue ? 'Overdue' : 'Due'}</span>
+                        <b>{money(f.amount_due)}</b>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           <section className="panel">

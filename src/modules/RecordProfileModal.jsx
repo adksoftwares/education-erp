@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, CalendarDays, ClipboardCheck, GraduationCap, Mail, MapPin, Pencil, Phone, UserCheck, Users, X } from 'lucide-react';
+import { Award, BookOpen, CalendarDays, ClipboardCheck, GraduationCap, Mail, MapPin, Pencil, Phone, UserCheck, Users, X } from 'lucide-react';
 import { listRecords } from '../supabase.js';
 import { DAYS } from '../utils/timetableScheduler.js';
 import { formatDate, formatRole, getInitials } from '../utils/format.js';
 
-export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavigate }) {
-  const [loading, setLoading] = useState(true);
+export function RecordProfileModal({ mode, record, cells, columns, title, ctx, onClose, onEdit, onNavigate }) {
+  const [loading, setLoading] = useState(mode !== 'record');
   const [loadError, setLoadError] = useState('');
   const [enrolments, setEnrolments] = useState([]);
   const [attendance, setAttendance] = useState([]);
+  const [examMarks, setExamMarks] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [timetable, setTimetable] = useState([]);
   const [availability, setAvailability] = useState([]);
@@ -23,7 +24,7 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
 
   useEffect(() => {
     let active = true;
-    if (!record?.id || !ctx?.session?.access_token) {
+    if (mode === 'record' || !record?.id || !ctx?.session?.access_token) {
       setLoading(false);
       return () => { active = false; };
     }
@@ -32,7 +33,7 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
 
     const run = async () => {
       if (mode === 'student') {
-        const [enrolRows, attRows] = await Promise.all([
+        const [enrolRows, attRows, markRows] = await Promise.all([
           listRecords('class_enrolments', ctx.session, {
             select: 'class_id,enrolled_at,ended_at,classes(name,academic_year)',
             filters: { student_id: `eq.${record.id}` },
@@ -44,11 +45,18 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
             filters: { student_id: `eq.${record.id}` },
             order: 'attendance_date.desc',
             limit: 120
+          }).catch(() => []),
+          listRecords('examination_marks', ctx.session, {
+            select: 'id,marks,maximum_marks,subject,published_at',
+            filters: { student_id: `eq.${record.id}` },
+            order: 'created_at.desc',
+            limit: 25
           }).catch(() => [])
         ]);
         if (!active) return;
         setEnrolments(enrolRows);
         setAttendance(attRows);
+        setExamMarks(markRows);
       } else {
         const [assignRows, ttRows, slotRows] = await Promise.all([
           listRecords('teacher_class_assignments', ctx.session, {
@@ -101,10 +109,16 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
 
   const displayName = mode === 'student'
     ? (record?.full_name || record?.student_number || 'Student')
-    : (teacherProfile?.full_name || record?.employee_number || 'Teacher');
+    : mode === 'teacher'
+      ? (teacherProfile?.full_name || record?.employee_number || 'Teacher')
+      : String(cells?.[1] || cells?.[0] || title || 'Record Details');
 
-  const statusText = mode === 'student' ? formatRole(record?.status) : formatRole(record?.employment_status);
-  const statusTone = /inactive|ended|suspended/i.test(statusText) ? 'danger' : (/leave|pending/i.test(statusText) ? 'pending' : 'active');
+  const statusText = mode === 'student'
+    ? formatRole(record?.status)
+    : mode === 'teacher'
+      ? formatRole(record?.employment_status)
+      : String(cells?.[cells.length - 1] || 'Active');
+  const statusTone = /inactive|ended|suspended|rejected|absent|overdue|reversal/i.test(statusText) ? 'danger' : (/leave|pending|unread|draft/i.test(statusText) ? 'pending' : 'active');
 
   const attendanceStats = useMemo(() => {
     const total = attendance.length;
@@ -114,6 +128,13 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
     const pct = total ? Math.round(((present + late) / total) * 100) : 0;
     return { total, present, late, absent, pct };
   }, [attendance]);
+
+  const performanceStats = useMemo(() => {
+    const scored = examMarks.filter(m => Number(m.maximum_marks) > 0);
+    if (!scored.length) return { avgPct: 0, count: 0 };
+    const totalPct = scored.reduce((s, m) => s + (Number(m.marks) / Number(m.maximum_marks)) * 100, 0);
+    return { avgPct: Math.round(totalPct / scored.length), count: scored.length };
+  }, [examMarks]);
 
   const teacherWorkload = useMemo(() => {
     const activeAssignments = assignments.filter(a => a.is_active !== false);
@@ -144,16 +165,24 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
       <section className="erp-modal erp-profile-modal">
         <div className="erp-profile-head">
           <div className="erp-profile-identity">
-            <div className="erp-profile-avatar">{getInitials(displayName)}</div>
+            <div className="erp-profile-avatar">
+              {record.photo_url
+                ? <img src={record.photo_url} alt={displayName} />
+                : getInitials(displayName)}
+            </div>
             <div>
               <div className="erp-profile-tags">
                 <span className="id-cell">
-                  {mode === 'student' ? (record.student_number || 'Student') : (record.employee_number || 'Staff')}
+                  {mode === 'student' ? (record.student_number || 'Student') : mode === 'teacher' ? (record.employee_number || 'Staff') : String(cells?.[0] || title)}
                 </span>
                 <span className={`status ${statusTone}`}>{statusText}</span>
               </div>
               <h3 id="profile-modal-title">{displayName}</h3>
-              <p>{branchName}{mode === 'student' && divisionName !== '—' ? ` · ${divisionName}` : ''}{mode === 'teacher' && record.qualifications ? ` · ${record.qualifications}` : ''}</p>
+              <p>
+                {mode === 'record'
+                  ? `${title || 'Workspace'} record overview`
+                  : `${branchName}${mode === 'student' && divisionName !== '—' ? ` · ${divisionName}` : ''}${mode === 'teacher' && record.qualifications ? ` · ${record.qualifications}` : ''}`}
+              </p>
             </div>
           </div>
           <button className="more-btn" type="button" onClick={onClose} aria-label="Close profile modal">
@@ -163,7 +192,21 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
 
         {loadError && <div className="notice error" role="alert">{loadError}</div>}
 
-        {mode === 'student' ? (
+        {mode === 'record' ? (
+          <div className="erp-profile-body">
+            <div className="erp-profile-section">
+              <h4>Record Fields</h4>
+              <div className="erp-profile-facts">
+                {(columns || []).map((col, idx) => (
+                  <div key={col} className={idx === (columns.length - 1) ? 'full-span' : undefined}>
+                    <span>{col}</span>
+                    <b>{String(cells?.[idx] ?? '—')}</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : mode === 'student' ? (
           <div className="erp-profile-body">
             <div className="erp-profile-section">
               <h4>Personal & Contact Details</h4>
@@ -190,6 +233,35 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
                 <div><span>Absent</span><b>{attendanceStats.absent}</b></div>
                 <div><span>Total logs</span><b>{attendanceStats.total}</b></div>
               </div>
+            </div>
+
+            <div className="erp-profile-section">
+              <div className="erp-profile-section-head">
+                <h4><Award size={15} /> Performance & Results</h4>
+                <b>{loading ? '…' : `${performanceStats.avgPct}% avg (${performanceStats.count} exams)`}</b>
+              </div>
+              {loading ? (
+                <p className="muted-inline">Loading examination marks…</p>
+              ) : examMarks.length ? (
+                <div className="erp-profile-list">
+                  {examMarks.slice(0, 6).map(m => {
+                    const pct = Number(m.maximum_marks) > 0 ? Math.round((Number(m.marks) / Number(m.maximum_marks)) * 100) : 0;
+                    return (
+                      <div className="erp-profile-list-item" key={m.id}>
+                        <div>
+                          <b>{m.subject || 'Subject'}</b>
+                          <small>{m.published_at ? `Published ${formatDate(m.published_at)}` : 'Pending publication'}</small>
+                        </div>
+                        <span className={`status ${pct >= 50 ? 'active' : 'pending'}`}>
+                          {m.marks} / {m.maximum_marks} ({pct}%)
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="muted-inline">No examination marks recorded yet.</p>
+              )}
             </div>
 
             <div className="erp-profile-section">
@@ -305,7 +377,7 @@ export function RecordProfileModal({ mode, record, ctx, onClose, onEdit, onNavig
               <CalendarDays size={15} /> Open Timetable
             </button>
           )}
-          {ctx?.canManageStudents && onEdit && (
+          {ctx?.canManageStudents && onEdit && (mode === 'student' || mode === 'teacher') && (
             <button type="button" className="primary" onClick={() => { onClose(); onEdit(record); }}>
               <Pencil size={15} /> Edit {mode === 'student' ? 'student' : 'teacher'}
             </button>

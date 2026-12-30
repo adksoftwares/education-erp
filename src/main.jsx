@@ -76,7 +76,8 @@ function App() {
     corrections: [],
     approvals: [],
     auditLogs: [],
-    notifications: []
+    notifications: [],
+    attendance: []
   });
 
   useEffect(() => {
@@ -144,7 +145,7 @@ function App() {
         setDashData(prev => ({ ...prev, notifications }));
         return;
       }
-      const [branches, students, teachers, payments, feeAccounts, corrections, approvals, auditLogs, notifications] = await Promise.all([
+      const [branches, students, teachers, payments, feeAccounts, corrections, approvals, auditLogs, notifications, attendance] = await Promise.all([
         getBranches(session),
         listRecords('students', session, { select: 'id,branch_id,status,created_at', limit: 500 }),
         listRecords('teachers', session, { select: 'id,branch_id,employment_status', limit: 500 }),
@@ -153,9 +154,10 @@ function App() {
         listRecords('attendance_correction_requests', session, { select: 'id,branch_id,status,created_at', limit: 200 }),
         listRecords('approval_requests', session, { select: 'id,branch_id,request_type,status,created_at', limit: 200 }),
         listRecords('audit_logs', session, { select: 'id,branch_id,action,table_name,record_id,created_at', order: 'created_at.desc', limit: 6 }),
-        listRecords('notifications', session, { select: 'id,title,body,read_at,created_at', order: 'created_at.desc', limit: 40 })
+        listRecords('notifications', session, { select: 'id,title,body,read_at,created_at', order: 'created_at.desc', limit: 40 }),
+        listRecords('attendance_records', session, { select: 'id,branch_id,status,attendance_date', order: 'submitted_at.desc', limit: 300 }).catch(() => [])
       ]);
-      setDashData({ branches, students, teachers, payments, feeAccounts, corrections, approvals, auditLogs, notifications });
+      setDashData({ branches, students, teachers, payments, feeAccounts, corrections, approvals, auditLogs, notifications, attendance });
     } catch (error) {
       setDashboardError(error?.message || 'Dashboard data could not be loaded. Please try again.');
     }
@@ -291,7 +293,7 @@ function App() {
     setPasswordSetup(false);
     setPage('Dashboard');
     setQuery('');
-    setDashData({ branches: [], students: [], teachers: [], payments: [], feeAccounts: [], corrections: [], approvals: [], auditLogs: [], notifications: [] });
+    setDashData({ branches: [], students: [], teachers: [], payments: [], feeAccounts: [], corrections: [], approvals: [], auditLogs: [], notifications: [], attendance: [] });
     setShowLogin(true);
   };
 
@@ -374,6 +376,16 @@ function App() {
     return { corr, other, payroll, total: corr + reqs.length };
   }, [dashData.corrections, dashData.approvals, selectedBranchObj]);
 
+  const attendanceStats = useMemo(() => {
+    const scope = !selectedBranchObj ? dashData.attendance : dashData.attendance.filter(a => a.branch_id === selectedBranchObj.id);
+    const total = scope.length;
+    const present = scope.filter(a => a.status === 'present').length;
+    const late = scope.filter(a => a.status === 'late').length;
+    const absent = scope.filter(a => a.status === 'absent').length;
+    const rate = total ? Math.round(((present + late) / total) * 100) : 0;
+    return { total, present, late, absent, rate };
+  }, [dashData.attendance, selectedBranchObj]);
+
   const unreadNotifications = useMemo(
     () => dashData.notifications.filter(n => !n.read_at).length,
     [dashData.notifications]
@@ -386,6 +398,19 @@ function App() {
     []
   );
   const go = p => { setPage(p); setMenu(false); setUserMenuOpen(false); setNotifOpen(false); setSearchOpen(false); };
+
+  const inferNotificationPage = n => {
+    const text = `${n?.title || ''} ${n?.body || ''}`.toLowerCase();
+    const pick = candidate => (allowedPages.includes(candidate) ? candidate : 'Notifications');
+    if (text.includes('correction')) return pick('Attendance Corrections');
+    if (text.includes('attendance')) return pick('Attendance');
+    if (text.includes('timetable') || text.includes('schedule')) return pick('Timetable');
+    if (text.includes('fee') || text.includes('payment') || text.includes('receipt')) return pick('Fees & Payments');
+    if (text.includes('payroll') || text.includes('salary')) return pick('Teacher Payroll');
+    if (text.includes('approval')) return pick('Approvals');
+    if (text.includes('exam') || text.includes('mark')) return pick('Examinations');
+    return 'Notifications';
+  };
 
   const quickJumpMatches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -576,26 +601,37 @@ function App() {
                     </span>
                   </div>
                   <div className="notif-popover-list">
-                    {dashData.notifications.slice(0, 8).map(n => (
-                      <div className={`notif-item ${n.read_at ? '' : 'unread'}`} key={n.id}>
-                        <span className={`notif-dot ${n.read_at ? 'read' : ''}`} aria-hidden="true" />
-                        <div className="notif-copy">
-                          <b>{n.title || 'Notification'}</b>
-                          {n.body && <p>{n.body}</p>}
-                          <small>{formatTimeAgo(n.created_at)}</small>
-                        </div>
-                        {!n.read_at && (
+                    {dashData.notifications.slice(0, 8).map(n => {
+                      const isImportant = /urgent|overdue|rejected|deleted|edited|correction|alert|warning/i.test(`${n.title || ''} ${n.body || ''}`);
+                      const targetPage = inferNotificationPage(n);
+                      return (
+                        <div className={`notif-item ${n.read_at ? '' : 'unread'} ${isImportant ? 'important' : ''}`} key={n.id}>
+                          <span className={`notif-dot ${n.read_at ? 'read' : ''}`} aria-hidden="true" />
                           <button
                             type="button"
-                            className="notif-mark-btn"
-                            title="Mark as read"
-                            onClick={() => markNotificationRead(n.id)}
+                            className="notif-copy notif-link-btn"
+                            onClick={() => { if (!n.read_at) markNotificationRead(n.id); go(targetPage); }}
                           >
-                            <CheckCircle2 size={14} />
+                            <div className="notif-title-row">
+                              <b>{n.title || 'Notification'}</b>
+                              {isImportant && <span className="status pending">Priority</span>}
+                            </div>
+                            {n.body && <p>{n.body}</p>}
+                            <small>{formatTimeAgo(n.created_at)} · Open {targetPage}</small>
                           </button>
-                        )}
-                      </div>
-                    ))}
+                          {!n.read_at && (
+                            <button
+                              type="button"
+                              className="notif-mark-btn"
+                              title="Mark as read"
+                              onClick={() => markNotificationRead(n.id)}
+                            >
+                              <CheckCircle2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                     {!dashData.notifications.length && (
                       <div className="notif-empty">No notifications yet.</div>
                     )}
@@ -653,6 +689,7 @@ function App() {
                 branchSnapshots={branchSnapshots}
                 recentActivities={recentActivities}
                 pendingCounts={pendingCounts}
+                attendanceStats={attendanceStats}
                 go={go}
               />
             ) : (

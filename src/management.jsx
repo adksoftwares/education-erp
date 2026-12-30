@@ -333,7 +333,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
   const rangeStart = rowEntries.length ? safePageIndex * PAGE_SIZE + 1 : 0;
   const rangeEnd = Math.min(rowEntries.length, (safePageIndex + 1) * PAGE_SIZE);
 
-  const getRowActions = raw => {
+  const getRowActions = (raw, cells) => {
     if (!raw?.id) return [];
     const actions = [];
     if (page === 'Managers' && ctx.isDirector && raw.user_id !== ctx.userId) {
@@ -343,6 +343,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       return actions;
     }
     if (page === 'Students') actions.push({ label: 'Profile', tone: '', profileMode: 'student' });
+    if (page !== 'Students' && page !== 'Teachers') actions.push({ label: 'View', tone: '', profileMode: 'record', cells });
     if (page === 'Students' && ctx.canManageStudents) actions.push({ label: 'Edit', tone: '', form: 'Students' });
     if (page === 'Students' && ctx.isDirector && raw.user_id) actions.push({ label: 'Edit account', tone: '', form: 'Edit Account' });
     if (page === 'Teachers') actions.push({ label: 'Profile', tone: '', profileMode: 'teacher' });
@@ -421,7 +422,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     return actions;
   };
 
-  const hasRowActions = rowEntries.some(e => getRowActions(e.raw).length > 0);
+  const hasRowActions = rowEntries.some(e => getRowActions(e.raw, e.cells).length > 0);
 
   const handleRowAction = async (raw, act) => {
     if (act.accountAction) {
@@ -449,7 +450,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       const branchName = lookups.branches.find(b => b.id === raw.branch_id)?.name || branch;
       const isReversal = Boolean(raw.reversal_of);
       const filename = `receipt-${String(raw.receipt_number || raw.id).toLowerCase().replace(/[^a-z0-9-]+/g, '-')}.pdf`;
-      exportRowsPdf({
+      await exportRowsPdf({
         filename,
         title: isReversal ? 'Payment Reversal Receipt' : 'Official Payment Receipt',
         subtitle: isReversal ? 'Reversal transaction · Original payment remains in the audit ledger' : 'Student fee payment receipt',
@@ -464,7 +465,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       return;
     }
     if (act.profileMode) {
-      setProfileModal({ mode: act.profileMode, record: raw });
+      setProfileModal({ mode: act.profileMode, record: raw, cells: act.cells });
       return;
     }
     if (act.form) {
@@ -498,7 +499,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     }
   };
 
-  const handleExport = format => {
+  const handleExport = async format => {
     if (!visible.length) {
       setNotice({ tone: 'warn', text: 'No records in the current view to export.' });
       return;
@@ -506,7 +507,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
     const slug = `${page}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const filename = `${slug}-${todayISO()}.${format}`;
     if (format === 'pdf') {
-      exportRowsPdf({
+      await exportRowsPdf({
         filename,
         title: meta.title,
         subtitle: meta.desc,
@@ -604,6 +605,9 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
         <RecordProfileModal
           mode={profileModal.mode}
           record={profileModal.record}
+          cells={profileModal.cells}
+          columns={cols}
+          title={page}
           ctx={ctx}
           onClose={() => setProfileModal(null)}
           onNavigate={go}
@@ -612,16 +616,23 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
       )}
 
       {(page === 'Fees & Payments' || page === 'Financial Reports') && rawRecords.length > 0 && (() => {
-        const collected = rawRecords.filter(r => !r.reversal_of && r.receipt_number).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const today = todayISO();
+        const collectedRows = rawRecords.filter(r => !r.reversal_of && r.receipt_number);
+        const collected = collectedRows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const todayCollected = collectedRows
+          .filter(r => String(r.paid_at || '').slice(0, 10) === today)
+          .reduce((s, r) => s + (Number(r.amount) || 0), 0);
         const reversals = rawRecords.filter(r => Boolean(r.reversal_of)).reduce((s, r) => s + (Number(r.amount) || 0), 0);
         const net = collected - reversals;
-        const billed = (lookups.feeAccounts || []).reduce((s, f) => s + (Number(f.amount_due) || 0), 0);
+        const accounts = lookups.feeAccounts || [];
+        const overdueAccounts = accounts.filter(f => f.due_date && f.due_date < today);
+        const pendingTotal = Math.max(0, accounts.reduce((s, f) => s + (Number(f.amount_due) || 0), 0) - net);
         return (
           <div className="erp-finance-strip">
-            <div className="erp-finance-card"><span>Gross receipts</span><b>{formatCurrency(collected)}</b></div>
-            <div className="erp-finance-card"><span>Reversals</span><b>{formatCurrency(reversals)}</b></div>
-            <div className="erp-finance-card accent"><span>Net collection</span><b>{formatCurrency(net)}</b></div>
-            {billed > 0 && <div className="erp-finance-card"><span>Fee accounts billed</span><b>{formatCurrency(billed)}</b></div>}
+            <div className="erp-finance-card accent"><span>Today’s collection</span><b>{formatCurrency(todayCollected)}</b></div>
+            <div className="erp-finance-card"><span>Net collected ({collectedRows.length} paid)</span><b>{formatCurrency(net)}</b></div>
+            <div className="erp-finance-card"><span>Pending balance</span><b>{formatCurrency(pendingTotal)}</b></div>
+            <div className="erp-finance-card warn"><span>Overdue due-dates</span><b>{overdueAccounts.length} accounts</b></div>
           </div>
         );
       })()}
@@ -682,7 +693,7 @@ function ManagementTableWorkspace({ page, branch, query, setQuery, session, prof
             <tbody>
               {pagedEntries.map((entry, i) => {
                 const r = entry.cells;
-                const actions = hasRowActions ? getRowActions(entry.raw) : [];
+                const actions = hasRowActions ? getRowActions(entry.raw, r) : [];
                 return (
                   <tr key={entry.raw?.id || i}>
                     {r.map((v, j) => {

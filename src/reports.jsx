@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import {
   FileSpreadsheet, FileText, Download, ShieldCheck,
   CheckCircle2, AlertCircle, X, Eye, SlidersHorizontal, BarChart3
@@ -95,7 +93,7 @@ export function exportRowsCsv(filename, columns, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function exportRowsPdf({
+export async function exportRowsPdf({
   filename,
   title,
   subtitle = 'Live database export',
@@ -106,6 +104,10 @@ export function exportRowsPdf({
   rows = [],
   summaryPairs = []
 }) {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable')
+  ]);
   const landscape = columns.length > 5;
   const doc = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -477,10 +479,20 @@ export const REPORT_CATALOG = [
     category: 'Academics',
     desc: 'Registered student roster filtered by institution, division and registration date.',
     canAccess: ctx => ctx.isDirector || ctx.isBranchManager || ctx.roleKey === 'accountant' || ctx.roleKey === 'teacher' || ctx.roleKey === 'parent',
-    run: async ({ branchObj, dateFrom, dateTo }, ctx) => {
+    run: async ({ branchObj, classId, dateFrom, dateTo }, ctx) => {
       const lkp = await fetchCoreLookups(ctx.session);
+      let enrolledIds = null;
+      if (classId) {
+        const enrols = await listRecords('class_enrolments', ctx.session, {
+          select: 'student_id,ended_at',
+          filters: { class_id: `eq.${classId}` },
+          order: 'enrolled_at.desc',
+          limit: 500
+        }).catch(() => []);
+        enrolledIds = new Set(enrols.filter(e => !e.ended_at).map(e => e.student_id));
+      }
       const filtered = lkp.students
-        .filter(s => (!branchObj || s.branch_id === branchObj.id) && matchesDateRange(s.created_at, dateFrom, dateTo));
+        .filter(s => (!branchObj || s.branch_id === branchObj.id) && (!enrolledIds || enrolledIds.has(s.id)) && matchesDateRange(s.created_at, dateFrom, dateTo));
       return {
         columns: ['Student ID', 'Full Name', 'Institution', 'Division', 'Status', 'Registered'],
         rows: filtered.map(s => [
@@ -532,10 +544,12 @@ export const REPORT_CATALOG = [
     category: 'Academics',
     desc: 'Date-filtered attendance entries with Present, Absent, Late and attendance percentage summary.',
     canAccess: () => true,
-    run: async ({ branchObj, dateFrom, dateTo }, ctx) => {
+    run: async ({ branchObj, classId, dateFrom, dateTo }, ctx) => {
       const lkp = await fetchCoreLookups(ctx.session);
+      const scopeFilter = buildBranchScopeFilter(branchObj);
+      if (classId) scopeFilter.class_id = `eq.${classId}`;
       const data = await listRecords('attendance_records', ctx.session, {
-        filters: buildBranchScopeFilter(branchObj),
+        filters: scopeFilter,
         order: 'submitted_at.desc',
         limit: 500
       });
@@ -623,10 +637,12 @@ export const REPORT_CATALOG = [
     category: 'Academics',
     desc: 'Scheduled lessons, assigned teachers, classrooms and session windows.',
     canAccess: () => true,
-    run: async ({ branchObj, dateFrom, dateTo }, ctx) => {
+    run: async ({ branchObj, classId, dateFrom, dateTo }, ctx) => {
       const lkp = await fetchCoreLookups(ctx.session);
+      const scopeFilter = buildBranchScopeFilter(branchObj);
+      if (classId) scopeFilter.class_id = `eq.${classId}`;
       const data = await listRecords('timetable_entries', ctx.session, {
-        filters: buildBranchScopeFilter(branchObj),
+        filters: scopeFilter,
         order: 'starts_at.asc',
         limit: 500
       });
@@ -822,12 +838,30 @@ export function ReportsCenter({ branch, session, profile }) {
   );
 
   const [selectedReportId, setSelectedReportId] = useState(() => availableReports[0]?.id || 'attendance-register');
+  const [classes, setClasses] = useState([]);
+  const [selectedClassId, setSelectedClassId] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [busyKey, setBusyKey] = useState('');
   const [notice, setNotice] = useState(null);
   const [preview, setPreview] = useState(null);
   const previewRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!session?.access_token) return () => { active = false; };
+    Promise.all([
+      getBranches(session).catch(() => []),
+      listRecords('classes', session, { select: 'id,branch_id,name', order: 'name.asc', limit: 300 }).catch(() => [])
+    ]).then(([branchList, classList]) => {
+      if (!active) return;
+      const bObj = branchList.find(b => b.name === branch);
+      setClasses(bObj ? classList.filter(c => c.branch_id === bObj.id) : classList);
+    });
+    return () => { active = false; };
+  }, [session?.access_token, branch]);
+
+  useEffect(() => { setSelectedClassId(''); }, [branch]);
 
   useEffect(() => {
     if (preview?.shouldScroll) {
@@ -847,8 +881,10 @@ export function ReportsCenter({ branch, session, profile }) {
     try {
       const branches = await getBranches(session).catch(() => []);
       const branchObj = branches.find(b => b.name === branch) || null;
-      const result = await reportDef.run({ branchObj, dateFrom, dateTo }, ctx);
-      const dateLabel = dateFrom || dateTo ? `${dateFrom || 'Start'} to ${dateTo || 'Today'}` : 'All dates';
+      const result = await reportDef.run({ branchObj, classId: selectedClassId, dateFrom, dateTo }, ctx);
+      const selectedClassName = classes.find(c => c.id === selectedClassId)?.name;
+      const dateLabelBase = dateFrom || dateTo ? `${dateFrom || 'Start'} to ${dateTo || 'Today'}` : 'All dates';
+      const dateLabel = selectedClassName ? `${dateLabelBase} · ${selectedClassName}` : dateLabelBase;
       const slug = `${sanitizeSlug(reportDef.id)}-${sanitizeSlug(branch)}-${todayISO()}`;
 
       setPreview({
@@ -863,10 +899,10 @@ export function ReportsCenter({ branch, session, profile }) {
       if (format === 'csv') {
         const filename = `${slug}.csv`;
         exportRowsCsv(filename, result.columns, result.rows);
-        setNotice({ tone: 'success', text: `Created CSV report "${reportDef.title}" (${result.rows.length} rows) as ${filename}.` });
+        setNotice({ tone: 'success', text: `Created Excel/CSV report "${reportDef.title}" (${result.rows.length} rows) as ${filename}.` });
       } else if (format === 'pdf') {
         const filename = `${slug}.pdf`;
-        exportRowsPdf({
+        await exportRowsPdf({
           filename,
           title: reportDef.title,
           subtitle: reportDef.desc,
@@ -902,7 +938,7 @@ export function ReportsCenter({ branch, session, profile }) {
             disabled={Boolean(busyKey)}
             onClick={() => executeReport(currentDef, 'csv')}
           >
-            <FileSpreadsheet size={16} /> Create CSV
+            <FileSpreadsheet size={16} /> Export Excel (CSV)
           </button>
           <button
             className="primary"
@@ -948,6 +984,15 @@ export function ReportsCenter({ branch, session, profile }) {
               ))}
             </select>
           </label>
+          {classes.length > 0 && (
+            <label>
+              Class filter
+              <select value={selectedClassId} onChange={e => setSelectedClassId(e.target.value)}>
+                <option value="">All classes</option>
+                {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             From date
             <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
@@ -960,7 +1005,7 @@ export function ReportsCenter({ branch, session, profile }) {
             <Eye size={15} /> {busyKey === `${currentDef?.id}:preview` ? 'Loading…' : 'Preview data'}
           </button>
           <button className="secondary" disabled={Boolean(busyKey)} onClick={() => executeReport(currentDef, 'csv')}>
-            <FileSpreadsheet size={15} /> {busyKey === `${currentDef?.id}:csv` ? 'Creating…' : 'Download CSV'}
+            <FileSpreadsheet size={15} /> {busyKey === `${currentDef?.id}:csv` ? 'Creating…' : 'Download Excel (CSV)'}
           </button>
           <button className="primary" disabled={Boolean(busyKey)} onClick={() => executeReport(currentDef, 'pdf')}>
             <FileText size={15} /> {busyKey === `${currentDef?.id}:pdf` ? 'Creating…' : 'Download PDF'}

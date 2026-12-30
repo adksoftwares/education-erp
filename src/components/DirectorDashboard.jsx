@@ -18,6 +18,7 @@ export function DirectorDashboard({
   branchSnapshots,
   recentActivities,
   pendingCounts,
+  attendanceStats,
   go
 }) {
   return (
@@ -107,6 +108,55 @@ export function DirectorDashboard({
             />
           ))}
           <button className="text-link" onClick={() => go('Branches')}>View branch details <ArrowUpRight size={14} /></button>
+        </section>
+      </div>
+      <div className="dashboard-charts-strip">
+        <section className="panel compact">
+          <div className="panel-head">
+            <div><h3>Attendance breakdown</h3><p>Live register ratio across visible logs</p></div>
+            <button className="text-link" onClick={() => go('Attendance')}>Open register <ArrowUpRight size={14} /></button>
+          </div>
+          <div className="report-bars">
+            {[
+              ['Present', attendanceStats?.present || 0, 1],
+              ['Late', attendanceStats?.late || 0, 3],
+              ['Absent', attendanceStats?.absent || 0, 2]
+            ].map(([label, count, tone]) => {
+              const total = Math.max(1, attendanceStats?.total || 0);
+              const pct = Math.round((count / total) * 100);
+              return (
+                <div className="report-bar-row" key={label}>
+                  <span className="report-bar-label">{label}</span>
+                  <div className="report-bar-track" aria-hidden="true">
+                    <i className={`tone-${tone}`} style={{ width: `${count ? Math.max(8, pct) : 0}%` }} />
+                  </div>
+                  <b className="report-bar-val">{count} ({pct}%)</b>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+        <section className="panel compact">
+          <div className="panel-head">
+            <div><h3>Student & staff distribution</h3><p>Institutional enrolment and teaching roster share</p></div>
+            <button className="text-link" onClick={() => go('Teachers')}>View staff <ArrowUpRight size={14} /></button>
+          </div>
+          <div className="report-bars">
+            {branchSnapshots.map((b, idx) => {
+              const totalPeople = Math.max(1, (stats.totalStudents || 0) + (stats.totalTeachers || 0));
+              const count = (b.students || 0) + (b.teachers || 0);
+              const pct = Math.round((count / totalPeople) * 100);
+              return (
+                <div className="report-bar-row" key={b.id}>
+                  <span className="report-bar-label">{b.code || b.name}</span>
+                  <div className="report-bar-track" aria-hidden="true">
+                    <i className={`tone-${idx % 4}`} style={{ width: `${count ? Math.max(10, pct) : 0}%` }} />
+                  </div>
+                  <b className="report-bar-val">{b.students} std · {b.teachers} tch</b>
+                </div>
+              );
+            })}
+          </div>
         </section>
       </div>
       <div className="lower-grid">

@@ -56,6 +56,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterClassId, setFilterClassId] = useState('');
   const [filterTeacherId, setFilterTeacherId] = useState('');
+  const [filterRoom, setFilterRoom] = useState('');
   const [viewMode, setViewMode] = useState('table');
   const [alerts, setAlerts] = useState([]);
   const [editState, setEditState] = useState(null);
@@ -78,6 +79,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
       setPreview([]);
       setFilterClassId('');
       setFilterTeacherId('');
+      setFilterRoom('');
     }
   }, [branch, branchOptions]);
 
@@ -466,11 +468,48 @@ export function TimetableWorkspace({ branch, session, profile }) {
   const slotFor = entrySlot;
 
   const mergedOwnEntries = useMemo(() => mergeConsecutiveBlocks(ownEntries, slotFor), [ownEntries]);
+
+  const roomOptions = useMemo(
+    () => [...new Set(mergedOwnEntries.map(e => String(e.classroom || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [mergedOwnEntries]
+  );
+
+  const publishedConflicts = useMemo(() => {
+    const teacherMap = new Map();
+    const classMap = new Map();
+    const roomMap = new Map();
+    const conflicts = [];
+    activeAllocatedEntries.forEach(e => {
+      if (e.status !== 'published') return;
+      const { day, hour } = entrySlot(e);
+      const slot = `${day}:${hour}`;
+      const label = `${DAYS[day]} ${pad(hour)}:00`;
+      if (e.teacher_id) {
+        const k = `${e.teacher_id}:${slot}`;
+        if (teacherMap.has(k)) conflicts.push(`Teacher clash (${teacherName(e.teacher_id)}) on ${label}`);
+        else teacherMap.set(k, e);
+      }
+      if (e.class_id) {
+        const k = `${e.class_id}:${slot}`;
+        if (classMap.has(k)) conflicts.push(`Class clash (${className(e.class_id)}) on ${label}`);
+        else classMap.set(k, e);
+      }
+      const rm = String(e.classroom || '').trim();
+      if (rm) {
+        const k = `${rm.toLowerCase()}:${slot}`;
+        if (roomMap.has(k)) conflicts.push(`Room clash (Room ${rm}) on ${label}`);
+        else roomMap.set(k, e);
+      }
+    });
+    return [...new Set(conflicts)];
+  }, [activeAllocatedEntries, teachers, profiles, classes]);
+
   const filteredPublished = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return mergedOwnEntries.filter(item => {
       if (filterClassId && item.class_id !== filterClassId) return false;
       if (filterTeacherId && item.teacher_id !== filterTeacherId) return false;
+      if (filterRoom && String(item.classroom || '').trim() !== filterRoom) return false;
       if (!q) return true;
       return [
         DAYS[item.day],
@@ -483,10 +522,10 @@ export function TimetableWorkspace({ branch, session, profile }) {
         item.classroom || ''
       ].join(' ').toLowerCase().includes(q);
     });
-  }, [mergedOwnEntries, filterClassId, filterTeacherId, searchQuery, classes, teachers, profiles, divisions, courses, branches]);
+  }, [mergedOwnEntries, filterClassId, filterTeacherId, filterRoom, searchQuery, classes, teachers, profiles, divisions, courses, branches]);
 
   const blockKey = block => block.id + '-' + block.startHour;
-  const isFiltered = Boolean(filterClassId || filterTeacherId || searchQuery.trim());
+  const isFiltered = Boolean(filterClassId || filterTeacherId || filterRoom || searchQuery.trim());
   const selectedBlocks = useMemo(
     () => filteredPublished.filter(b => selectedKeys.includes(blockKey(b))),
     [filteredPublished, selectedKeys]
@@ -528,7 +567,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
     }
   };
 
-  const handleDownloadTimetable = format => {
+  const handleDownloadTimetable = async format => {
     const source = selectedBlocks.length > 0 ? selectedBlocks : filteredPublished;
     if (!source.length) {
       setError('No timetable classes available to download.');
@@ -558,7 +597,7 @@ export function TimetableWorkspace({ branch, session, profile }) {
       exportRowsCsv(baseName + '.csv', columns, rows);
       setNotice('Downloaded ' + rows.length + ' timetable ' + (rows.length === 1 ? 'class' : 'classes') + ' as CSV.');
     } else {
-      exportRowsPdf({
+      await exportRowsPdf({
         filename: baseName + '.pdf',
         title: isStudent ? 'My Class Timetable' : (!isManager && isTeacher) ? 'My Teaching Timetable' : 'Published Weekly Timetable',
         subtitle: selectedBlocks.length > 0 ? `Selected schedule export (${rows.length} classes)` : `Weekly schedule (${rows.length} classes)`,
@@ -803,12 +842,30 @@ export function TimetableWorkspace({ branch, session, profile }) {
                   {teachers.map(t => <option key={t.id} value={t.id}>{teacherName(t.id)}</option>)}
                 </select>
               )}
+              {roomOptions.length > 0 && (
+                <select className="tt-filter-select" aria-label="Filter by room" value={filterRoom} onChange={e => { setFilterRoom(e.target.value); setSelectedKeys([]); }}>
+                  <option value="">All rooms</option>
+                  {roomOptions.map(r => <option key={r} value={r}>Room {r}</option>)}
+                </select>
+              )}
               <div className="tt-view-switch" role="group" aria-label="Display format">
                 <button type="button" className={viewMode === 'table' ? 'active' : ''} onClick={() => setViewMode('table')}>Table</button>
                 <button type="button" className={viewMode === 'grid' ? 'active' : ''} onClick={() => setViewMode('grid')}>Weekly grid</button>
               </div>
             </div>
           </div>
+
+          {publishedConflicts.length > 0 && (
+            <div className="tt-alerts-panel" style={{ padding: '0 18px 12px' }}>
+              <div className="tt-alert-item" role="alert">
+                <AlertCircle size={17} />
+                <div>
+                  <b>{publishedConflicts.length} schedule {publishedConflicts.length === 1 ? 'conflict' : 'conflicts'} detected</b>
+                  <span>{publishedConflicts.slice(0, 3).join(' · ')}{publishedConflicts.length > 3 ? ` (+${publishedConflicts.length - 3} more)` : ''}</span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {filteredPublished.length > 0 && (
             <div className="tt-bulk-bar">

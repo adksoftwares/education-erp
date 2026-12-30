@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 
 export function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmit, onClose, editingRecord, errorText }) {
@@ -12,9 +12,70 @@ export function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmi
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose, saving]);
 
+  const sections = useMemo(() => {
+    const hasExplicitSections = fields.some(f => Boolean(f.section));
+    if (hasExplicitSections || fields.length <= 5) {
+      const grouped = new Map();
+      fields.forEach(f => {
+        const sec = f.section || '';
+        if (!grouped.has(sec)) grouped.set(sec, []);
+        grouped.get(sec).push(f);
+      });
+      return [...grouped.entries()];
+    }
+    const splitAt = Math.ceil(fields.length / 2);
+    return [
+      ['Primary Details', fields.slice(0, splitAt)],
+      ['Additional Information & Status', fields.slice(splitAt)]
+    ];
+  }, [fields]);
+
   const handleSubmit = e => {
     e.preventDefault();
     onSubmit(fields);
+  };
+
+  const renderField = f => {
+    const isInvalid = Boolean(errorText && errorText === `${f.label} is required.`);
+    return (
+      <label key={f.name}>
+        <span>
+          {f.label}
+          {f.required && <span className="erp-req" aria-hidden="true">*</span>}
+        </span>
+        {f.type === 'select' ? (
+          <select
+            className={isInvalid ? 'field-invalid' : undefined}
+            aria-invalid={isInvalid || undefined}
+            value={values[f.name] ?? ''}
+            onChange={e => {
+              const val = e.target.value;
+              setValues(prev => {
+                const next = { ...prev, [f.name]: val };
+                (f.resets || []).forEach(k => { next[k] = ''; });
+                return next;
+              });
+            }}
+          >
+            {!f.options.some(([v]) => v === (values[f.name] ?? '')) && <option value="">Select {f.label.toLowerCase()}</option>}
+            {f.options.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
+          </select>
+        ) : (
+          <input
+            className={isInvalid ? 'field-invalid' : undefined}
+            aria-invalid={isInvalid || undefined}
+            type={f.type || 'text'}
+            autoComplete={f.autoComplete}
+            readOnly={Boolean(f.readOnly)}
+            disabled={Boolean(f.readOnly)}
+            value={values[f.name] ?? ''}
+            onChange={e => setValues(prev => ({ ...prev, [f.name]: e.target.value }))}
+            placeholder={f.placeholder || ''}
+          />
+        )}
+        {isInvalid && <small className="field-error-msg">{f.label} is required.</small>}
+      </label>
+    );
   };
 
   return (
@@ -47,51 +108,18 @@ export function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmi
               <span>{errorText}</span>
             </div>
           )}
-          <div className="management-form">
-            {fields.map(f => {
-              const isInvalid = Boolean(errorText && errorText === `${f.label} is required.`);
-              return (
-                <label key={f.name}>
-                  <span>
-                    {f.label}
-                    {f.required && <span className="erp-req" aria-hidden="true">*</span>}
-                  </span>
-                  {f.type === 'select' ? (
-                    <select
-                      className={isInvalid ? 'field-invalid' : undefined}
-                      aria-invalid={isInvalid || undefined}
-                      value={values[f.name] ?? ''}
-                      onChange={e => {
-                        const val = e.target.value;
-                        setValues(prev => {
-                          const next = { ...prev, [f.name]: val };
-                          (f.resets || []).forEach(k => { next[k] = ''; });
-                          return next;
-                        });
-                      }}
-                    >
-                      {!f.options.some(([v]) => v === (values[f.name] ?? '')) && <option value="">Select {f.label.toLowerCase()}</option>}
-                      {f.options.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
-                    </select>
-                  ) : (
-                    <input
-                      className={isInvalid ? 'field-invalid' : undefined}
-                      aria-invalid={isInvalid || undefined}
-                      type={f.type || 'text'}
-                      autoComplete={f.autoComplete}
-                      readOnly={Boolean(f.readOnly)}
-                      disabled={Boolean(f.readOnly)}
-                      value={values[f.name] ?? ''}
-                      onChange={e => setValues(prev => ({ ...prev, [f.name]: e.target.value }))}
-                      placeholder={f.placeholder || ''}
-                    />
-                  )}
-                </label>
-              );
-            })}
-          </div>
+
+          {sections.map(([sectionTitle, sectionFields]) => (
+            <fieldset className="erp-form-section" key={sectionTitle || 'default'}>
+              {sectionTitle && <legend>{sectionTitle}</legend>}
+              <div className="management-form">
+                {sectionFields.map(renderField)}
+              </div>
+            </fieldset>
+          ))}
 
           <div className="erp-modal-actions">
+            <span className="erp-required-note"><span className="erp-req">*</span> Required fields</span>
             <button className="secondary" type="button" onClick={onClose} disabled={saving}>
               Cancel
             </button>
@@ -104,4 +132,3 @@ export function DynamicCreateForm({ def, values, setValues, ctx, saving, onSubmi
     </div>
   );
 }
-
